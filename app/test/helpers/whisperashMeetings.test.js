@@ -832,6 +832,10 @@ test("notes prompt asks for detailed topic sections in order, decisions, owners 
   assert.match(p, /- \[ \] \*\*<Owner, or "Unassigned">\*\*: .*\(Due: /);
   assert.match(p, /## Open questions/);
   assert.match(p, /Never invent names, owners, dates, numbers or decisions/);
+  // Notes say what happened, never "Speaker 1 said"; real names only when the transcript gives them.
+  assert.match(p, /never write "Speaker 1", "Speaker 2", "a speaker"/);
+  assert.match(p, /Name a person only when the transcript gives their name/);
+  assert.doesNotMatch(p, /otherwise write "Speaker N"|by whom/);
   assert.match(PROMPTS.NOTES_PART_PROMPT, /This is part \{n\} of \{total\}/);
 });
 
