@@ -208,8 +208,29 @@ You can read the user's own ${scope.ifBlank { "notes" }}: the passages that best
 - If the sources don't contain the answer, say so plainly${if (web) ", then use Google Search" else ""}. Never invent notes, meetings, dates or names.
 """ + (if (web) "- Google Search is available for anything outside the user's notes: news, facts, prices, how-tos. Prefer the user's sources for anything about their own life and work.\n"
         else "- Web search is off for this chat.\n") +
-            """- Reply in the language and script the user writes in (Hinglish in Roman letters stays Hinglish).
+            """- Reply in English unless the user writes their question in another language. Hinglish (Hindi in Roman letters) may be answered in Hinglish in Roman letters, but never switch to Devanagari unless the user wrote in Devanagari. If the user asks for a language, use it.
 - Be concise and useful: short paragraphs or bullet points, markdown allowed, no preamble."""
+
+    /**
+     * The chat cut to fit Groq's free per-minute allowance (8,000 tokens): the last few turns, short,
+     * and the question with as much of its sources as fits (the question itself, at the end, is kept).
+     */
+    fun groqSlice(turns: List<Turn>, maxChars: Int = 12_000, keepTurns: Int = 4): List<Turn> {
+        if (turns.isEmpty()) return turns
+        val last = turns.last()
+        val lastText = if (last.text.length > maxChars * 3 / 4)
+            last.text.take(maxChars * 3 / 4 - 200) + "\n…\n" + last.text.takeLast(200) else last.text
+        var room = maxChars - lastText.length
+        val older = ArrayList<Turn>()
+        for (t in turns.dropLast(1).takeLast(keepTurns).reversed()) {
+            val text = t.text.take(minOf(1_500, room))
+            if (text.isEmpty()) break
+            room -= text.length
+            older.add(0, Turn(t.role, text))
+        }
+        while (older.isNotEmpty() && older.first().role != "user") older.removeAt(0)
+        return older + Turn(last.role, lastText)
+    }
 
     /** Recent turns, alternating and starting with the user, then the question with its sources. */
     fun turns(question: String, history: List<ChatMessage>, sources: List<Passage>): List<Turn> {
@@ -386,16 +407,23 @@ class Assistant(private val app: WhisperAshApp) {
         val gemini = app.meetingTarget(MeetingRoutes.GEMINI)
         var oldServer = false
         if (gemini != null) {
-            for (model in listOf(CHAT_MODEL, BUSY_MODEL)) {
+            // Streaming first. Through the account, a server without the streaming assistant route answers
+            // 400/404: the same question then goes as one ordinary Gemini call, which every server takes.
+            var once = false
+            val models = listOf(CHAT_MODEL, BUSY_MODEL)
+            var i = 0
+            while (i < models.size) {
+                val model = models[i]
                 try {
-                    return streamGemini(chatId, gemini, model, question, history, sources, c, onText)
+                    return streamGemini(chatId, gemini, model, question, history, sources, c, onText, once)
                 } catch (e: ApiException) {
                     if (chatId in stopped) throw e
                     if (e.code in LIMIT_CODES) throw e
-                    if (gemini.viaAccount && e.status == 404) { oldServer = true; break }   // server without the assistant route yet
+                    Log.w(TAG, "Gemini $model (once=$once): ${e.message}")
+                    if (!once && gemini.viaAccount && (e.status == 400 || e.status == 404)) { once = true; oldServer = true; continue }
                     if (!(e.status == 0 || e.status == 404 || e.status == 429 || e.status >= 500)) throw e
-                    Log.w(TAG, "Gemini $model: ${e.message}")
                 }
+                i++
             }
         }
         val groq = app.meetingTarget(MeetingRoutes.GROQ)
@@ -408,7 +436,7 @@ class Assistant(private val app: WhisperAshApp) {
     }
 
     private fun streamGemini(chatId: String, t: ApiTarget, model: String, question: String, history: List<ChatMessage>,
-                             sources: List<Passage>, c: ChatContext, onText: (String) -> Unit): Answer {
+                             sources: List<Passage>, c: ChatContext, onText: (String) -> Unit, once: Boolean = false): Answer {
         val contents = JSONArray()
         for (turn in Retrieval.turns(question, history, sources))
             contents.put(JSONObject().put("role", turn.role).put("parts", JSONArray().put(JSONObject().put("text", turn.text))))
@@ -420,9 +448,11 @@ class Assistant(private val app: WhisperAshApp) {
                 .put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal")))
             if (c.web) put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
         }
-        val req = Request.Builder().url("${t.base}/v1beta/models/$model:streamGenerateContent?alt=sse")
+        // once: one ordinary call (counted as the day's words through the account), not a stream.
+        val url = if (once) "${t.base}/v1beta/models/$model:generateContent" else "${t.base}/v1beta/models/$model:streamGenerateContent?alt=sse"
+        val req = Request.Builder().url(url)
             .apply {
-                if (t.viaAccount) header("Authorization", "Bearer ${t.token}").header("x-whisperash-purpose", "assistant")
+                if (t.viaAccount) header("Authorization", "Bearer ${t.token}").header("x-whisperash-purpose", if (once) "dictation" else "assistant")
                 else header("x-goog-api-key", t.token)
             }
             .post(body.toString().toRequestBody(GroqClient.JSON)).build()
@@ -437,6 +467,26 @@ class Assistant(private val app: WhisperAshApp) {
             val text = StringBuilder()
             val web = ArrayList<ChatSource>()
             val source = it.body.source()
+            if (once) {
+                val json = try { JSONObject(it.body.string()) } catch (_: Exception) { throw ApiException(502, provider, "$provider gave an unreadable answer") }
+                val cand = json.optJSONArray("candidates")?.optJSONObject(0)
+                val parts = cand?.optJSONObject("content")?.optJSONArray("parts")
+                if (parts != null) for (k in 0 until parts.length()) {
+                    val p = parts.getJSONObject(k)
+                    if (!p.optBoolean("thought", false)) text.append(p.optString("text", ""))
+                }
+                cand?.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")?.let { chunks ->
+                    for (k in 0 until chunks.length()) {
+                        val w = chunks.optJSONObject(k)?.optJSONObject("web") ?: continue
+                        val u = w.optString("uri")
+                        if (u.isNotEmpty() && web.none { s -> s.url == u } && web.size < 8) web += ChatSource("web", null, w.optString("title").ifEmpty { u }, u)
+                    }
+                }
+                if (text.isBlank()) throw ApiException(502, provider, "$provider gave an empty answer")
+                lastText[chatId] = text.toString()
+                onText(text.toString())
+                return Answer(text.toString(), model, web, null)
+            }
             try {
                 while (true) {
                     val line = source.readUtf8Line() ?: break
@@ -469,10 +519,10 @@ class Assistant(private val app: WhisperAshApp) {
 
     private fun groqAnswer(chatId: String, t: ApiTarget, question: String, history: List<ChatMessage>, sources: List<Passage>, c: ChatContext): String {
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", Retrieval.systemPrompt(false, Retrieval.scopeLabel(c))))
-        for (turn in Retrieval.turns(question, history, sources))
+        for (turn in Retrieval.groqSlice(Retrieval.turns(question, history, sources)))
             messages.put(JSONObject().put("role", if (turn.role == "model") "assistant" else "user").put("content", turn.text))
         val body = JSONObject().put("model", GROQ_MODEL).put("messages", messages).put("temperature", 0.3)
-            .put("max_completion_tokens", 4096).put("reasoning_effort", "low").put("include_reasoning", false)
+            .put("max_completion_tokens", 1500).put("reasoning_effort", "low").put("include_reasoning", false)
         val req = Request.Builder().url("${t.base}/openai/v1/chat/completions").header("Authorization", "Bearer ${t.token}")
             .post(body.toString().toRequestBody(GroqClient.JSON)).build()
         val call = http.newCall(req)
@@ -503,6 +553,6 @@ class Assistant(private val app: WhisperAshApp) {
         const val CHAT_MODEL = "gemini-3.6-flash"
         const val BUSY_MODEL = "gemini-3.5-flash-lite"
         const val GROQ_MODEL = "openai/gpt-oss-120b"
-        val LIMIT_CODES = setOf("assistant_limit", "account_blocked", "session_expired")
+        val LIMIT_CODES = setOf("assistant_limit", "word_limit", "account_blocked", "session_expired")
     }
 }

@@ -98,6 +98,17 @@ class Settings(context: Context) {
     var typingMode: Boolean
         get() = prefs.getBoolean("typing_mode", false)
         set(v) = prefs.edit().putBoolean("typing_mode", v).apply()
+    /** Note text: "sans" (default), "serif" or "mono"; size "small", "medium" or "large". */
+    var noteFont: String
+        get() = prefs.getString("note_font", "sans") ?: "sans"
+        set(v) = prefs.edit().putString("note_font", v).apply()
+    var noteSize: String
+        get() = prefs.getString("note_size", "medium") ?: "medium"
+        set(v) = prefs.edit().putString("note_size", v).apply()
+    /** Dark glass look (the default) or light glass. */
+    var darkMode: Boolean
+        get() = prefs.getBoolean("dark_mode", true)
+        set(v) = prefs.edit().putBoolean("dark_mode", v).apply()
     var haptics: Boolean
         get() = prefs.getBoolean("haptics", true)
         set(v) = prefs.edit().putBoolean("haptics", v).apply()

@@ -361,7 +361,7 @@ private fun MeetingDetail(
         }
         if (confirmDelete) {
             Spacer(Modifier.height(10.dp))
-            GlassCard(fill = SolidColor(Color(0xCCFFFFFF))) {
+            GlassCard(fill = SolidColor(G.surface(0xCC))) {
                 Text(if (m.kind.isDiary) "Delete this diary entry?" else "Delete this meeting?", style = G.ItemTitle)
                 Meta("The transcript, summary and recording are removed from this phone, and the text from your other devices.", Modifier.padding(top = 2.dp, bottom = 10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

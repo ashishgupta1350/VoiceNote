@@ -1705,28 +1705,59 @@ a:hover {
 
 /* ── TipTap / ProseMirror Rich Text Editor ── */
 
-/* WhisperAsh notes: a quiet reading page in the style of Medium. */
+/* WhisperAsh notes: a quiet reading page in the style of Medium. Typeface, size, spacing and
+   width come from Settings → General → Notes (data attributes set by WhisperAshNotes). */
 .whisperash-note-page {
+  --note-body-font: "Segoe UI Variable Text", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  --note-title-font: "Segoe UI Variable Display", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  --note-size: 1.0625rem;
+  --note-leading: 1.7;
+  --note-gap: 0.85rem;
   max-width: 44rem;
   margin-inline: auto;
   padding: 2rem 1.5rem 1.25rem;
 }
+
+.whisperash-note-page[data-font="serif"] {
+  --note-body-font: Georgia, Cambria, "Noto Serif", "Times New Roman", serif;
+  --note-title-font: Georgia, Cambria, "Noto Serif", serif;
+}
+
+.whisperash-note-page[data-font="mono"] {
+  --note-body-font: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
+  --note-title-font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+.whisperash-note-page[data-size="small"] { --note-size: 0.9375rem; }
+.whisperash-note-page[data-size="large"] { --note-size: 1.25rem; }
+.whisperash-note-page[data-spacing="compact"] { --note-leading: 1.5; --note-gap: 0.55rem; }
+.whisperash-note-page[data-spacing="relaxed"] { --note-leading: 1.9; --note-gap: 1.1rem; }
+.whisperash-note-page[data-width="wide"] { max-width: 64rem; }
 
 .whisperash-note-title {
   width: 100%;
   border: 0;
   outline: none;
   background: transparent;
-  font-family: "Sitka Display", Charter, Georgia, Cambria, serif;
-  font-size: 2.25rem;
+  font-family: var(--note-title-font);
+  font-size: 2.125rem;
   line-height: 1.2;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  box-shadow: none;
+  padding: 0;
   color: var(--color-foreground);
 }
 
 .whisperash-note-title::placeholder {
   color: color-mix(in oklab, var(--color-muted-foreground) 55%, transparent);
+}
+
+.whisperash-note-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .whisperash-note-hint {
@@ -1743,39 +1774,40 @@ a:hover {
 .whisperash-note-body .rich-text-editor-content {
   padding: 0 0 2rem;
   min-height: 50vh;
-  font-family: "Sitka Text", Charter, Georgia, Cambria, serif;
-  font-size: 1.1875rem;
-  line-height: 1.75;
+  font-family: var(--note-body-font);
+  font-size: var(--note-size);
+  line-height: var(--note-leading);
   letter-spacing: -0.003em;
 }
 
 .whisperash-note-body .rich-text-editor-content p {
-  margin-bottom: 0.9rem;
+  margin-bottom: var(--note-gap);
 }
 
 .whisperash-note-body .rich-text-editor-content h1 {
-  font-family: "Sitka Display", Charter, Georgia, serif;
-  font-size: 1.75rem;
+  font-family: var(--note-title-font);
+  font-size: 1.65em;
   line-height: 1.25;
   margin: 1.75rem 0 0.5rem;
 }
 
 .whisperash-note-body .rich-text-editor-content h2 {
-  font-family: "Sitka Display", Charter, Georgia, serif;
-  font-size: 1.375rem;
+  font-family: var(--note-title-font);
+  font-size: 1.3em;
   line-height: 1.3;
   margin: 1.5rem 0 0.4rem;
 }
 
 .whisperash-note-body .rich-text-editor-content h3 {
-  font-size: 1.1875rem;
+  font-family: var(--note-title-font);
+  font-size: 1.1em;
   margin: 1.25rem 0 0.3rem;
 }
 
 .whisperash-note-body .rich-text-editor-content ul,
 .whisperash-note-body .rich-text-editor-content ol {
   padding-inline-start: 1.6rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: var(--note-gap);
 }
 
 .whisperash-note-body .rich-text-editor-content li p {

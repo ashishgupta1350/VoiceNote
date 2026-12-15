@@ -127,11 +127,24 @@ class MainActivity : ComponentActivity() {
     /** "speak" / "type" from the home-screen widget: open Notes and start that. */
     private val requestedNote = mutableStateOf<String?>(null)
 
+    /** Transparent system bars with icons that suit the current look (light icons on dark glass). */
+    private fun applySystemBars() {
+        val style = if (G.dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    /** Switch between dark and light glass now, and remember it. */
+    fun setDarkMode(on: Boolean) {
+        app.settings.darkMode = on
+        G.dark = on
+        applySystemBars()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
-        )
+        G.dark = app.settings.darkMode
+        G.noteFont = app.settings.noteFont
+        G.noteSize = app.settings.noteSize
+        applySystemBars()
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) askMic()
         requestedTab.intValue = intent.getIntExtra(EXTRA_TAB, -1)
@@ -388,7 +401,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.width(12.dp))
                     Text("History", Modifier.weight(1f), style = G.SectionTitle.copy(fontSize = 17.sp))
                     Text("See all", Modifier.clip(G.Pill).clickable { openSettings(SUB_HISTORY) }.padding(10.dp),
-                        style = G.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = G.Accent))
+                        style = G.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = G.AccentText))
                 }
                 if (recent.isEmpty()) Meta("Your dictations from the keyboard show up here.", Modifier.padding(top = 8.dp))
                 recent.forEachIndexed { i, h ->
@@ -568,6 +581,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            SectionTitle("Appearance")
+            GlassCard {
+                Segmented(listOf("dark" to "Dark", "light" to "Light"), if (G.dark) "dark" else "light",
+                    { setDarkMode(it == "dark"); r++ })
+                Spacer(Modifier.height(14.dp))
+                Eyebrow("Note font")
+                Spacer(Modifier.height(6.dp))
+                Segmented(listOf("sans" to "Sans", "serif" to "Serif", "mono" to "Mono"), G.noteFont,
+                    { s.noteFont = it; G.noteFont = it; r++ })
+                Spacer(Modifier.height(14.dp))
+                Eyebrow("Note text size")
+                Spacer(Modifier.height(6.dp))
+                Segmented(listOf("small" to "Small", "medium" to "Medium", "large" to "Large"), G.noteSize,
+                    { s.noteSize = it; G.noteSize = it; r++ })
+            }
+
             SectionTitle("Keyboard")
             GlassCard(padding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
                 ToggleRow("Vibrate on key press", s.haptics) { s.haptics = it; r++ }
@@ -676,7 +705,7 @@ class MainActivity : ComponentActivity() {
         val rid = replaced
         if (rid != null) Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = Gutter).padding(bottom = bottomClearance() - 4.dp)
-                .glass(G.Pill, SolidColor(Color(0xF2FFFFFF))).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .glass(G.Pill, SolidColor(G.surface(0xF2))).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Text replaced with the better model's version", Modifier.weight(1f), style = G.Sub.copy(color = G.Ink, fontWeight = FontWeight.SemiBold))

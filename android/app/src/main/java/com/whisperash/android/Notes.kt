@@ -9,6 +9,19 @@ import java.util.UUID
  * are kept (Note.raw, synced, not shown); Regenerate keeps the previous body for Undo. Uses the same Groq
  * cleanup models as dictation (Faster/Precise, fallback GPT-OSS 20B).
  */
+/** The line under a note's title: when it was written and, when later, last edited. */
+object NoteTimes {
+    fun format(ms: Long): String =
+        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
+
+    fun line(createdMs: Long, editedMs: Long): String = when {
+        createdMs <= 0 && editedMs <= 0 -> ""
+        createdMs <= 0 -> "Edited " + format(editedMs)
+        editedMs - createdMs < 60_000L -> format(createdMs)
+        else -> format(createdMs) + " · Edited " + format(editedMs)
+    }
+}
+
 object NotePrompts {
     private const val RULES = """RULES:
 - Keep the speaker's own words in their order. Only remove fillers, repetitions and false starts (keep the corrected version), add punctuation and capitals, and fix words that were clearly misheard. Never summarise, shorten, reword, or add headings, sections or anything that was not said.

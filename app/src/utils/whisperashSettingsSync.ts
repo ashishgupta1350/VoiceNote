@@ -92,6 +92,8 @@ export interface WhisperAshNote {
   pinned: boolean;
   locked: boolean;
   folderId: string | null;
+  /** When the note was first written (ms), when the note carries it. */
+  createdAt?: number | null;
 }
 
 export interface WhisperAshChatContext {

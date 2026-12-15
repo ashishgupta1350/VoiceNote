@@ -78,4 +78,15 @@ class AssistantTest {
         assertEquals("notes, diaries and meeting transcripts and summaries", Retrieval.scopeLabel(ChatContext()))
         assertEquals("What did I decide about the…", Retrieval.fallbackTitle("What did I decide about the invoice?"))
     }
+
+    @Test
+    fun groqGetsASliceThatFitsItsPerMinuteLimit() {
+        val turns = (0 until 10).map { Turn(if (it % 2 == 0) "user" else "model", "turn $it " + "x".repeat(3_000)) } +
+            Turn("user", "word ".repeat(12_000) + "Question: what next?")
+        val out = Retrieval.groqSlice(turns)
+        assertTrue(out.sumOf { it.text.length } <= 12_100)
+        assertEquals("user", out.first().role)
+        assertTrue(out.last().text.endsWith("Question: what next?"))
+        assertTrue(Retrieval.systemPrompt(false, "notes").contains("Reply in English unless"))
+    }
 }

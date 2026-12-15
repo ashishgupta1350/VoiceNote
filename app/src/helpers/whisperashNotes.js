@@ -33,7 +33,8 @@ class WhisperAshNotes {
         notes.push({
           id: row.id, updatedAt: row.updated_at, title: data.title || "",
           body: data.locked ? "" : data.body || "", locked: !!data.locked,
-          pinned: !!data.pinned, folderId: data.folderId || null
+          pinned: !!data.pinned, folderId: data.folderId || null,
+          createdAt: Number(data.created_ms) || null
         });
       }
     }

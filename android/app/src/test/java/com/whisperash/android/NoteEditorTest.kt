@@ -82,4 +82,13 @@ class NoteEditorTest {
         assertEquals("Grocery run", NotePrompts.cleanTitle("Title: \"Grocery run.\"\nextra"))
         assertEquals("Note", NotePrompts.fallbackTitleOf("  "))
     }
+
+    @Test
+    fun noteTimeLineShowsWrittenAndEdited() {
+        val t = 1_797_312_000_000L
+        assertEquals(NoteTimes.format(t), NoteTimes.line(t, t + 20_000L))
+        assertEquals(NoteTimes.format(t) + " · Edited " + NoteTimes.format(t + 3_600_000L), NoteTimes.line(t, t + 3_600_000L))
+        assertEquals("Edited " + NoteTimes.format(t), NoteTimes.line(0L, t))
+        assertEquals("", NoteTimes.line(0L, 0L))
+    }
 }

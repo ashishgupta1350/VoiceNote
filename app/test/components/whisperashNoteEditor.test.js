@@ -129,3 +129,30 @@ test("a title is made from the first words when the AI gives none", () => {
   assert.equal(fallbackNoteTitle("# Plan\nship it."), "Plan ship it");
   assert.equal(fallbackNoteTitle("  \n "), "Untitled");
 });
+
+test("the note shows when it was written and last edited", async () => {
+  const { noteTimeLine, formatNoteTime } = await import("../../src/utils/whisperashNoteLook.ts");
+  const created = Date.UTC(2026, 11, 15, 6, 41);
+  assert.equal(noteTimeLine(created, created + 20_000), formatNoteTime(created));
+  assert.equal(noteTimeLine(created, created + 3_600_000), `${formatNoteTime(created)} · Edited ${formatNoteTime(created + 3_600_000)}`);
+  assert.equal(noteTimeLine(null, created), `Edited ${formatNoteTime(created)}`);
+  assert.equal(noteTimeLine(null, null), "");
+});
+
+test("note look settings default to sans and ignore bad saved values", async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const seen = [];
+  globalThis.window = { dispatchEvent: (e) => seen.push(e.type), addEventListener() {}, removeEventListener() {} };
+  globalThis.CustomEvent ??= class { constructor(type) { this.type = type; } };
+  const { readNoteLook, saveNoteLook, DEFAULT_NOTE_LOOK } = await import("../../src/utils/whisperashNoteLook.ts");
+  assert.deepEqual(readNoteLook(), DEFAULT_NOTE_LOOK);
+  assert.equal(DEFAULT_NOTE_LOOK.font, "sans");
+  store.set("whisperashNoteLook", JSON.stringify({ font: "comic", size: "large", spacing: "x", width: "wide" }));
+  assert.deepEqual(readNoteLook(), { font: "sans", size: "large", spacing: "normal", width: "wide" });
+  saveNoteLook({ font: "serif", size: "small", spacing: "relaxed", width: "narrow" });
+  assert.equal(readNoteLook().font, "serif");
+  assert.deepEqual(seen, ["whisperash-note-look"]);
+  store.set("whisperashNoteLook", "not json");
+  assert.deepEqual(readNoteLook(), DEFAULT_NOTE_LOOK);
+});

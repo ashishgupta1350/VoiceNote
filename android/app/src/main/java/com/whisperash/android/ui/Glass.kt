@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,52 +83,81 @@ import androidx.compose.ui.unit.sp
 /**
  * The user's glass design family (glass-app-design skill, glass.css) in Compose: a pastel world behind
  * everything, frosted white cards with a bright top edge and a soft shadow, dark ink on glass, rust for the
- * user's main action, teal for what the AI did. Light only. No blur library: the world is static, so the
+ * user's main action, teal for what the AI did. Dark glass by default, light glass as a setting. No blur library: the world is static, so the
  * translucent cards over it read as frosted.
  */
 object G {
-    val Accent = Color(0xFF924422)          // rust: you, the one primary button, the selected tab
-    val AccentInk = Color(0xFF7F3A1C)
-    val AccentSoft = Color(0x9EF4D0BA)      // rgba(244,208,186,.62)
-    val AccentSel = Color(0xE6FADECE)       // selected tab fill
-    val Ink = Color(0xFF0F1419)
-    val Ink2 = Color(0xFF3C5068)
-    val Ink3 = Color(0xFF56636F)
-    val Line = Color(0x243C5064)            // rgba(60,80,100,.14)
-    val Ai = Color(0xFF0B6B63)              // teal: the AI's work
-    val AiSoft = Color(0x1F0D9488)
-    val Ok = Color(0xFF17703E); val OkBg = Color(0x2634A853)
-    val Wait = Color(0xFF9A4B00); val WaitBg = Color(0x61FFC478)
-    val Bad = Color(0xFFB3261E); val BadBg = Color(0x24FF5A50)
-    val Info = Color(0xFF1D5FB8); val InfoBg = Color(0x2E5AA0FF)
-    val Neutral = Color(0xFF4A5560); val NeutralBg = Color(0x26788C8C)
-    val Lilac = Color(0xFF5A5390); val LilacBg = Color(0xF2EEECFC)
-    val Glass = Color(0x94FFFFFF)           // .58
-    val GlassStrong = Color(0xC7FFFFFF)     // .78
-    val Base = Color(0xFFEEF3F0)
+    /** Dark glass (the default) or the original light glass. Compose state, so the whole app recolours at once. */
+    var dark by androidx.compose.runtime.mutableStateOf(true)
+    private fun pick(light: Long, dark: Long) = Color(if (this.dark) dark else light)
+
+    val Accent: Color get() = pick(0xFF924422, 0xFFC0602F)          // rust: you, the one primary button, the selected tab
+    val AccentInk: Color get() = pick(0xFF7F3A1C, 0xFFF0A27A)
+    val AccentSoft: Color get() = pick(0x9EF4D0BA, 0x47C0602F)      // rgba(244,208,186,.62)
+    val AccentSel: Color get() = pick(0xE6FADECE, 0x3DE08A60)       // selected tab fill
+    /** Rust used as text or an icon on glass (lighter in dark so it stays readable). */
+    val AccentText: Color get() = pick(0xFF924422, 0xFFEE9466)
+    val Ink: Color get() = pick(0xFF0F1419, 0xFFEDF0F3)
+    val Ink2: Color get() = pick(0xFF3C5068, 0xFFBAC6D3)
+    val Ink3: Color get() = pick(0xFF56636F, 0xFF96A2AE)
+    val Line: Color get() = pick(0x243C5064, 0x24FFFFFF)            // rgba(60,80,100,.14)
+    val Ai: Color get() = pick(0xFF0B6B63, 0xFF52C7B8)              // teal: the AI's work
+    val AiSoft: Color get() = pick(0x1F0D9488, 0x2E2DD4BF)
+    val Ok: Color get() = pick(0xFF17703E, 0xFF62CD8D); val OkBg: Color get() = pick(0x2634A853, 0x2E34A853)
+    val Wait: Color get() = pick(0xFF9A4B00, 0xFFF2A85A); val WaitBg: Color get() = pick(0x61FFC478, 0x33FFB347)
+    val Bad: Color get() = pick(0xFFB3261E, 0xFFFF8A80); val BadBg: Color get() = pick(0x24FF5A50, 0x33FF5A50)
+    val Info: Color get() = pick(0xFF1D5FB8, 0xFF86B6FF); val InfoBg: Color get() = pick(0x2E5AA0FF, 0x335AA0FF)
+    val Neutral: Color get() = pick(0xFF4A5560, 0xFFB2BCC6); val NeutralBg: Color get() = pick(0x26788C8C, 0x26B2BCC6)
+    val Lilac: Color get() = pick(0xFF5A5390, 0xFFBDB5F2); val LilacBg: Color get() = pick(0xF2EEECFC, 0x40847CD0)
+    val Glass: Color get() = surface(0x94)           // .58
+    val GlassStrong: Color get() = surface(0xC7)     // .78
+    val Base: Color get() = pick(0xFFEEF3F0, 0xFF0D1115)
+    val Scrim: Color get() = pick(0x4D141E28, 0x99000000)
+    val Shadow: Color get() = pick(0x1C1E3246, 0x40000000)
+    val TabInk: Color get() = pick(0xFF3D4A55, 0xFFA9B4BF)
+    /** A glass pane's fill: white at [alpha] (0..255) in light, a deep slate at the same alpha in dark. */
+    fun surface(alpha: Int): Color = if (dark) Color(0xFF1C2228).copy(alpha = alpha / 255f) else Color.White.copy(alpha = alpha / 255f)
     val Ease = CubicBezierEasing(.2f, .8f, .2f, 1f)
+
+    /** How note text reads: "sans" (default), "serif" or "mono"; size "small", "medium" or "large". */
+    var noteFont by androidx.compose.runtime.mutableStateOf("sans")
+    var noteSize by androidx.compose.runtime.mutableStateOf("medium")
+    val NoteFamily: androidx.compose.ui.text.font.FontFamily get() = when (noteFont) {
+        "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+        "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
+        else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+    }
+    /** Size of note text in the editor; the reading view uses one step smaller. */
+    val NoteSp: Float get() = when (noteSize) { "small" -> 16f; "large" -> 21f; else -> 18f }
 
     val CardShape = RoundedCornerShape(26.dp)
     val Pill = RoundedCornerShape(999.dp)
 
-    val TintPeach = Brush.linearGradient(listOf(Color(0xD9FDECE2), Color(0x9EFDF4EE)))
-    val TintBlue = Brush.linearGradient(listOf(Color(0xD1E4EFFC), Color(0x99F4F8FD)))
-    val TintGreen = Brush.linearGradient(listOf(Color(0xD1E8F6EA), Color(0x99F6FAF4)))
-    val TintTeal = Brush.linearGradient(listOf(Color(0xD9D6F0EC), Color(0x9EEEF8F6)))
-    val TintLilac = Brush.linearGradient(listOf(Color(0xD9EEECFC), Color(0x9EF6F4FC)))
+    private fun tint(l1: Long, l2: Long, d1: Long, d2: Long) = Brush.linearGradient(listOf(pick(l1, d1), pick(l2, d2)))
+    val TintPeach: Brush get() = tint(0xD9FDECE2, 0x9EFDF4EE, 0xD92C211B, 0xB3221B17)
+    val TintBlue: Brush get() = tint(0xD1E4EFFC, 0x99F4F8FD, 0xD91B2433, 0xB3171D27)
+    val TintGreen: Brush get() = tint(0xD1E8F6EA, 0x99F6FAF4, 0xD91A281F, 0xB3161F19)
+    val TintTeal: Brush get() = tint(0xD9D6F0EC, 0x9EEEF8F6, 0xD9162A2B, 0xB3132123)
+    val TintLilac: Brush get() = tint(0xD9EEECFC, 0x9EF6F4FC, 0xD9221F33, 0xB31B1A28)
 
-    val LargeTitle = TextStyle(fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, lineHeight = 35.sp, color = Ink)
-    val EntryTitle = LargeTitle.copy(fontSize = 26.sp, lineHeight = 30.sp)
-    val SectionTitle = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.01).em, color = Ink)
-    val Body = TextStyle(fontSize = 15.5.sp, lineHeight = 22.sp, color = Ink, fontFeatureSettings = "tnum")
-    val ItemTitle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, fontFeatureSettings = "tnum")
-    val Sub = TextStyle(fontSize = 13.sp, color = Ink3, fontFeatureSettings = "tnum")
-    val Meta = TextStyle(fontSize = 12.5.sp, color = Ink3, fontFeatureSettings = "tnum")
+    val LargeTitle: TextStyle get() = TextStyle(fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, lineHeight = 35.sp, color = Ink)
+    val EntryTitle: TextStyle get() = LargeTitle.copy(fontSize = 26.sp, lineHeight = 30.sp)
+    val SectionTitle: TextStyle get() = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.01).em, color = Ink)
+    val Body: TextStyle get() = TextStyle(fontSize = 15.5.sp, lineHeight = 22.sp, color = Ink, fontFeatureSettings = "tnum")
+    val ItemTitle: TextStyle get() = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink, fontFeatureSettings = "tnum")
+    val Sub: TextStyle get() = TextStyle(fontSize = 13.sp, color = Ink3, fontFeatureSettings = "tnum")
+    val Meta: TextStyle get() = TextStyle(fontSize = 12.5.sp, color = Ink3, fontFeatureSettings = "tnum")
 }
 
-enum class Tone(val fg: Color, val bg: Color) {
-    Ok(G.Ok, G.OkBg), Info(G.Info, G.InfoBg), Wait(G.Wait, G.WaitBg), Bad(G.Bad, G.BadBg),
-    Neutral(G.Neutral, G.NeutralBg), Ai(G.Ai, G.AiSoft), Accent(G.Accent, G.AccentSoft), Lilac(G.Lilac, G.LilacBg),
+enum class Tone {
+    Ok, Info, Wait, Bad, Neutral, Ai, Accent, Lilac;
+
+    val fg: Color get() = when (this) {
+        Ok -> G.Ok; Info -> G.Info; Wait -> G.Wait; Bad -> G.Bad; Neutral -> G.Neutral; Ai -> G.Ai; Accent -> G.AccentText; Lilac -> G.Lilac
+    }
+    val bg: Color get() = when (this) {
+        Ok -> G.OkBg; Info -> G.InfoBg; Wait -> G.WaitBg; Bad -> G.BadBg; Neutral -> G.NeutralBg; Ai -> G.AiSoft; Accent -> G.AccentSoft; Lilac -> G.LilacBg
+    }
 }
 
 /** True when the phone's animations are off (Developer options / accessibility "Remove animations"). */
@@ -142,7 +172,10 @@ fun reducedMotion(): Boolean {
 @Composable
 fun GlassTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = if (G.dark) darkColorScheme(
+            primary = G.Accent, onPrimary = Color.White, secondary = G.Ai, background = G.Base, surface = Color(0xFF1C2228),
+            onSurface = G.Ink, onBackground = G.Ink, surfaceVariant = Color(0xFF252C33), outline = G.Line,
+        ) else lightColorScheme(
             primary = G.Accent, onPrimary = Color.White, secondary = G.Ai, background = G.Base, surface = Color.White,
             onSurface = G.Ink, onBackground = G.Ink, surfaceVariant = Color(0xFFF2F4F5), outline = G.Line,
         ),
@@ -154,20 +187,31 @@ fun GlassTheme(content: @Composable () -> Unit) {
 /** The pastel world: soft blue, green, peach and lilac blobs on an off-white base. */
 @Composable
 fun GlassWorld(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val dark = G.dark
     Box(modifier.fillMaxSize()) {
         // Static, so it is painted once into a bitmap per screen size and then drawn as one image.
         Spacer(Modifier.fillMaxSize().drawWithCache {
             val w = size.width; val h = size.height
             val img = androidx.compose.ui.graphics.ImageBitmap(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
             androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), size) {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFFEEF3F6), Color(0xFFF1F5EF), Color(0xFFF6EFE9))))
                 fun blob(x: Float, y: Float, r: Float, c: Color) =
                     drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * .55f), Color.Transparent), Offset(x, y), r), r, Offset(x, y))
-                blob(w * .12f, h * .04f, w * .75f, Color(0xD9C4DEF6))   // blue, top left
-                blob(w * .98f, h * .16f, w * .70f, Color(0xE6C8E6C4))   // green, top right
-                blob(w * .05f, h * .72f, w * .80f, Color(0xCCD6E6F4))   // blue, lower left
-                blob(w * .55f, h * .52f, w * .55f, Color(0x99E4E0F6))   // lilac, middle
-                blob(w * 1.0f, h * .96f, w * .80f, Color(0xD9F8D6C4))   // peach, bottom right
+                if (dark) {
+                    // Night version of the same world: deep slate with faint, cool glows in the same places.
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1117), Color(0xFF0E1314), Color(0xFF15110F))))
+                    blob(w * .12f, h * .04f, w * .75f, Color(0x8C1F3A5C))   // blue, top left
+                    blob(w * .98f, h * .16f, w * .70f, Color(0x6B1E4630))   // green, top right
+                    blob(w * .05f, h * .72f, w * .80f, Color(0x661A2C44))   // blue, lower left
+                    blob(w * .55f, h * .52f, w * .55f, Color(0x4D2E2A52))   // lilac, middle
+                    blob(w * 1.0f, h * .96f, w * .80f, Color(0x73472616))   // rust, bottom right
+                } else {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFFEEF3F6), Color(0xFFF1F5EF), Color(0xFFF6EFE9))))
+                    blob(w * .12f, h * .04f, w * .75f, Color(0xD9C4DEF6))   // blue, top left
+                    blob(w * .98f, h * .16f, w * .70f, Color(0xE6C8E6C4))   // green, top right
+                    blob(w * .05f, h * .72f, w * .80f, Color(0xCCD6E6F4))   // blue, lower left
+                    blob(w * .55f, h * .52f, w * .55f, Color(0x99E4E0F6))   // lilac, middle
+                    blob(w * 1.0f, h * .96f, w * .80f, Color(0xD9F8D6C4))   // peach, bottom right
+                }
             }
             onDrawBehind { drawImage(img) }
         })
@@ -180,7 +224,7 @@ fun GlassWorld(modifier: Modifier = Modifier, content: @Composable BoxScope.() -
  * as a grey stain). Rings that grow and fade: looks like a blur but costs a few cheap draws
  * (a real blurred shadow layer was very slow to draw).
  */
-fun Modifier.softShadow(shape: Shape, blur: Dp = 22.dp, dy: Dp = 9.dp, color: Color = Color(0x1C1E3246)): Modifier = drawBehind {
+fun Modifier.softShadow(shape: Shape, blur: Dp = 22.dp, dy: Dp = 9.dp, color: Color = G.Shadow): Modifier = drawBehind {
     // Thin rings outside the edge, fading outwards: no clip and only the ring area is painted, so it is cheap.
     // Each ring moves down by less than it grows, so none of them reaches under the (translucent) glass.
     val steps = 16
@@ -203,22 +247,24 @@ fun Modifier.softShadow(shape: Shape, blur: Dp = 22.dp, dy: Dp = 9.dp, color: Co
  * A glass surface: translucent white (or a tint), a specular top edge (bright white fading down the sides),
  * a soft inner glow at the top and a soft outside shadow. Clip + background + edge in one.
  */
-fun Modifier.glass(shape: Shape = G.CardShape, fill: Brush = SolidColor(G.Glass), shadow: Boolean = true): Modifier =
-    (if (shadow) this.softShadow(shape) else this)
+fun Modifier.glass(shape: Shape = G.CardShape, fill: Brush = SolidColor(G.Glass), shadow: Boolean = true): Modifier {
+    // In dark the pane catches far less light: a faint glow and a thin, dim edge.
+    val dark = G.dark
+    val glow = if (dark) Color(0x0FFFFFFF) else Color(0x33FFFFFF)
+    val edge = if (dark) Brush.verticalGradient(0f to Color(0x33FFFFFF), .3f to Color(0x14FFFFFF), 1f to Color(0x0AFFFFFF))
+        else Brush.verticalGradient(0f to Color(0xF2FFFFFF), .3f to Color(0x80FFFFFF), 1f to Color(0x40FFFFFF))
+    return (if (shadow) this.softShadow(shape) else this)
         .clip(shape)
         .background(fill, shape)
         .drawWithContent {
             // inner glow: light caught along the top of the pane
-            drawRect(Brush.verticalGradient(0f to Color(0x33FFFFFF), .35f to Color.Transparent))
+            drawRect(Brush.verticalGradient(0f to glow, .35f to Color.Transparent))
             drawContent()
             // specular edge: 1 dp, brightest on top (stroke is centred on the clip edge, so half of 2 dp shows)
             val outline = shape.createOutline(size, layoutDirection, this)
-            drawOutline(
-                outline,
-                Brush.verticalGradient(0f to Color(0xF2FFFFFF), .3f to Color(0x80FFFFFF), 1f to Color(0x40FFFFFF)),
-                style = Stroke(2.dp.toPx()),
-            )
+            drawOutline(outline, edge, style = Stroke(2.dp.toPx()))
         }
+}
 
 @Composable
 fun GlassCard(
@@ -254,7 +300,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, count: String? = n
         if (count != null) Text(" · $count", style = G.SectionTitle.copy(fontWeight = FontWeight.Bold, color = G.Ink3))
         Spacer(Modifier.weight(1f))
         if (see != null && onSee != null) Text(see, Modifier.clickable(onClick = onSee).padding(8.dp),
-            style = G.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = G.Accent))
+            style = G.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = G.AccentText))
     }
 }
 
@@ -282,8 +328,8 @@ fun Btn(
         BtnKind.Primary -> SolidColor(if (pressed) G.AccentInk else G.Accent) to Color.White
         BtnKind.Glass -> SolidColor(G.GlassStrong) to G.Ink
         BtnKind.Tint -> SolidColor(G.AccentSoft) to G.AccentInk
-        BtnKind.Ai -> SolidColor(Color(0xE6D6F0EC)) to G.Ai
-        BtnKind.Plain -> SolidColor(Color.Transparent) to G.Accent
+        BtnKind.Ai -> SolidColor(if (G.dark) Color(0xE6173230) else Color(0xE6D6F0EC)) to G.Ai
+        BtnKind.Plain -> SolidColor(Color.Transparent) to G.AccentText
         BtnKind.Danger -> SolidColor(G.BadBg) to G.Bad
     }
     val shape = G.Pill
@@ -407,7 +453,7 @@ fun GlassSwitch(checked: Boolean, onChange: (Boolean) -> Unit) = Switch(
     checked = checked, onCheckedChange = onChange,
     colors = SwitchDefaults.colors(
         checkedTrackColor = G.Accent, checkedThumbColor = Color.White, checkedBorderColor = G.Accent,
-        uncheckedTrackColor = Color(0x66B9C4CC), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+        uncheckedTrackColor = if (G.dark) Color(0x665A6670) else Color(0x66B9C4CC), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
     ),
 )
 
@@ -420,7 +466,7 @@ fun ToggleRow(label: String, value: Boolean, sub: String? = null, divider: Boole
 fun Segmented(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         options.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth().glass(G.Pill, SolidColor(Color(0x80FFFFFF)), shadow = false).padding(4.dp)) {
+            Row(Modifier.fillMaxWidth().glass(G.Pill, SolidColor(G.surface(0x80)), shadow = false).padding(4.dp)) {
                 row.forEach { (value, label) ->
                     val on = value == selected
                     Box(
@@ -461,7 +507,7 @@ fun GlassField(
             decorationBox = { inner ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xD1FFFFFF)).padding(horizontal = 14.dp, vertical = 12.dp),
+                        .background(G.surface(0xD1)).padding(horizontal = 14.dp, vertical = 12.dp),
                     contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
                 ) {
                     if (value.isEmpty()) Text(placeholder, style = textStyle.copy(color = G.Ink3))
@@ -487,7 +533,7 @@ fun SearchBox(value: String, onChange: (String) -> Unit, placeholder: String, mo
 /** Level bar / progress. */
 @Composable
 fun Meter(fraction: Float, modifier: Modifier = Modifier, color: Color = G.Accent) {
-    Box(modifier.fillMaxWidth().height(8.dp).clip(G.Pill).background(Color(0x1F3C5064))) {
+    Box(modifier.fillMaxWidth().height(8.dp).clip(G.Pill).background(G.Line)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp).clip(G.Pill).background(color))
     }
 }
@@ -501,7 +547,7 @@ fun GlassTabBar(tabs: List<TabItem>, selected: Int, onSelect: (Int) -> Unit, mod
     Row(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
             // Effectively opaque: without a real blur, content scrolling under a thinner pane shows through and looks messy.
-            .glass(RoundedCornerShape(40.dp), SolidColor(Color(0xF7FFFFFF))).padding(7.dp),
+            .glass(RoundedCornerShape(40.dp), SolidColor(G.surface(0xF7))).padding(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { i, t ->
@@ -511,9 +557,9 @@ fun GlassTabBar(tabs: List<TabItem>, selected: Int, onSelect: (Int) -> Unit, mod
                     .clickable { onSelect(i) }.padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(t.icon, t.label, Modifier.size(23.dp), tint = if (on) G.Accent else Color(0xFF3D4A55))
+                Icon(t.icon, t.label, Modifier.size(23.dp), tint = if (on) G.AccentText else G.TabInk)
                 Text(t.label, style = TextStyle(fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (on) G.Accent else Color(0xFF3D4A55)), maxLines = 1)
+                    color = if (on) G.AccentText else G.TabInk), maxLines = 1)
             }
         }
     }
@@ -560,16 +606,16 @@ fun GlassSheet(title: String, onDismiss: () -> Unit, content: @Composable Column
 private fun SheetPanel(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
     val scroll = androidx.compose.foundation.rememberScrollState()
-    Box(Modifier.fillMaxSize().background(Color(0x4D141E28)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss)) {
+    Box(Modifier.fillMaxSize().background(G.Scrim).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss)) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Color(0xF5FAFBFC))
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(if (G.dark) Color(0xFA181D22) else Color(0xF5FAFBFC))
                 .clickable(remember { MutableInteractionSource() }, null) {}
                 .navigationBarsPadding().padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 18.dp)
                 .heightIn(max = 620.dp)
                 .verticalScroll(scroll),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(G.Pill).background(Color(0x333C5064)))
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(G.Pill).background(G.Line))
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), style = G.SectionTitle)
                 RoundGlass(Ic.close, "Close", onDismiss)
@@ -593,12 +639,12 @@ fun SheetRow(label: String, icon: ImageVector? = null, tone: Tone = Tone.Neutral
             Text(label, style = G.ItemTitle.copy(color = if (tone == Tone.Ai) G.Ai else if (tone == Tone.Bad) G.Bad else G.Ink))
             if (sub != null) Text(sub, style = G.Sub)
         }
-        if (selected) Icon(Ic.check, null, Modifier.size(20.dp), tint = G.Accent)
+        if (selected) Icon(Ic.check, null, Modifier.size(20.dp), tint = G.AccentText)
     }
 }
 
 /** The world's colour near the bottom of the screen (behind the tab bar). */
-val FadeBase = Color(0xFFF4EEE9)
+val FadeBase: Color get() = if (G.dark) Color(0xFF13110F) else Color(0xFFF4EEE9)
 
 /**
  * Behind the floating tab bar: content fades into the world colour just above the bar and is fully covered from

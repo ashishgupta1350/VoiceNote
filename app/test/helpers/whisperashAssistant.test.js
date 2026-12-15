@@ -228,3 +228,55 @@ test("the assistant service saves the question and the streamed answer with cite
   assert.ok(events.at(-1).done);
   db.close();
 });
+
+test("on a server without the streaming route, the account answers with one ordinary Gemini call", async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, purpose: init.headers["x-whisperash-purpose"], body: JSON.parse(init.body) });
+    if (url.includes(":streamGenerateContent")) return { ok: false, status: 400, json: async () => ({ error: { code: "bad_request" } }) };
+    if (url.includes(":generateContent")) {
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "From Gemini" }] } }] }) };
+    }
+    throw new Error("Groq should not be called");
+  };
+  const deltas = [];
+  const out = await A.answer({
+    fetchImpl, keys: {}, account: { base: "https://acct.test", token: "tok" }, onDelta: (t) => deltas.push(t),
+    request: { systemInstruction: { parts: [{ text: "sys" }] }, contents: [{ role: "user", parts: [{ text: "q" }] }], tools: [{ google_search: {} }] },
+  });
+  assert.equal(out.text, "From Gemini");
+  assert.equal(out.provider, "gemini");
+  assert.equal(out.noWeb, undefined, "web search goes with the ordinary call too");
+  assert.deepEqual(deltas, ["From Gemini"]);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].url, "https://acct.test/gemini/v1beta/models/gemini-3.6-flash:generateContent");
+  assert.equal(seen[1].purpose, "dictation");
+  assert.deepEqual(seen[1].body.tools, [{ google_search: {} }]);
+});
+
+test("a Groq answer gets a slice of the chat small enough for Groq's per-minute limit", async () => {
+  let sent = null;
+  const fetchImpl = async (url, init) => {
+    if (url.includes("/gemini/")) return { ok: false, status: 404, json: async () => ({ error: { code: "not_found" } }) };
+    sent = JSON.parse(init.body);
+    return { ok: true, json: async () => ({ choices: [{ message: { content: "ok" } }] }) };
+  };
+  const big = "word ".repeat(12_000) + "Question: what next?";
+  const contents = [];
+  for (let i = 0; i < 10; i++) contents.push({ role: i % 2 ? "model" : "user", parts: [{ text: "turn " + i + " " + "x".repeat(3_000) }] });
+  contents.push({ role: "user", parts: [{ text: big }] });
+  await A.answer({ fetchImpl, keys: {}, account: { base: "https://acct.test", token: "tok" },
+    request: { systemInstruction: { parts: [{ text: "sys" }] }, contents } });
+  const chars = sent.messages.reduce((n, m) => n + m.content.length, 0);
+  assert.ok(chars <= 14_100, `prompt kept small (${chars} chars)`);
+  assert.equal(sent.messages[0].role, "system");
+  assert.equal(sent.messages[1].role, "user", "turns start with the user");
+  assert.ok(sent.messages.at(-1).content.endsWith("Question: what next?"), "the question itself is kept");
+  assert.equal(sent.max_completion_tokens, 1500);
+});
+
+test("the assistant answers in English unless the user writes in another language", () => {
+  const req = A.buildGeminiRequest({ question: "q", context: {} });
+  assert.match(req.systemInstruction.parts[0].text, /Reply in English unless/);
+  assert.match(req.systemInstruction.parts[0].text, /never switch to Devanagari/);
+});

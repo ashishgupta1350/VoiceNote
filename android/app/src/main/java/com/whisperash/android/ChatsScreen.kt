@@ -195,7 +195,7 @@ private fun ChatView(app: WhisperAshApp, dataVersion: Int, id: String, onBack: (
         }
         val ime = WindowInsets.isImeVisible
         Row(Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(top = 6.dp, bottom = if (ime) 8.dp else bottomClearance() - 6.dp)
-            .glass(RoundedCornerShape(26.dp), SolidColor(Color(0xEBFFFFFF))).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .glass(RoundedCornerShape(26.dp), SolidColor(G.surface(0xEB))).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(input, { input = it }, Modifier.weight(1f).heightIn(min = 40.dp, max = 140.dp).padding(vertical = 8.dp),
                 textStyle = G.Body, cursorBrush = SolidColor(G.Accent),
@@ -271,7 +271,7 @@ private fun dateLabel(c: ChatContext): String = when {
 
 @Composable
 private fun ContextChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Row(Modifier.clip(G.Pill).background(if (on) G.AiSoft else Color(0x99FFFFFF)).border(1.dp, if (on) G.Ai.copy(alpha = .45f) else G.Line, G.Pill)
+    Row(Modifier.clip(G.Pill).background(if (on) G.AiSoft else G.surface(0x99)).border(1.dp, if (on) G.Ai.copy(alpha = .45f) else G.Line, G.Pill)
         .clickable(onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (on) { Icon(Ic.check, null, Modifier.size(14.dp), tint = G.Ai); Spacer(Modifier.width(4.dp)) }
         Text(label, style = G.Sub.copy(color = if (on) G.Ai else G.Ink, fontWeight = FontWeight.SemiBold))
@@ -302,7 +302,7 @@ private fun MessageView(m: ChatMessage, streamText: String?, openUrl: (String) -
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             m.sources.forEach { s ->
                 val label = if (s.url != null) "🌐 " + s.title else (s.n?.let { "S$it · " } ?: "") + (Retrieval.TYPE_LABEL[s.type] ?: s.type) + ": " + s.title
-                Text(label, Modifier.widthIn(max = 260.dp).clip(G.Pill).background(Color(0x99FFFFFF)).border(1.dp, G.Line, G.Pill)
+                Text(label, Modifier.widthIn(max = 260.dp).clip(G.Pill).background(G.surface(0x99)).border(1.dp, G.Line, G.Pill)
                     .then(if (s.url != null) Modifier.clickable { openUrl(s.url) } else Modifier).padding(horizontal = 10.dp, vertical = 5.dp),
                     style = G.Sub.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

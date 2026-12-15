@@ -305,7 +305,7 @@ private fun NotesHome(
         // ---- side menu ----
         val still = reducedMotion()
         AnimatedVisibility(drawer, enter = fadeIn(tween(if (still) 0 else 200)), exit = fadeOut(tween(if (still) 0 else 200))) {
-            Box(Modifier.fillMaxSize().background(Color(0x4D141E28)).clickable(remember { MutableInteractionSource() }, null) { drawer = false })
+            Box(Modifier.fillMaxSize().background(G.Scrim).clickable(remember { MutableInteractionSource() }, null) { drawer = false })
         }
         AnimatedVisibility(drawer,
             enter = slideInHorizontally(tween(if (still) 0 else 300, easing = G.Ease)) { -it },
@@ -422,7 +422,7 @@ private fun NoteCard(n: Note, sort: NoteSort, folder: Folder?, selected: Boolean
             if (folder != null) { Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(folderColor(folder.color))); Spacer(Modifier.width(6.dp)) }
             Text(n.title.ifBlank { "Untitled" }, Modifier.weight(1f), style = G.ItemTitle.copy(color = if (n.title.isBlank()) G.Ink3 else G.Ink),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (selected) Icon(Ic.check, "Selected", Modifier.padding(start = 4.dp).size(18.dp), tint = G.Accent)
+            if (selected) Icon(Ic.check, "Selected", Modifier.padding(start = 4.dp).size(18.dp), tint = G.AccentText)
         }
         Spacer(Modifier.height(6.dp))
         if (n.locked) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -433,7 +433,7 @@ private fun NoteCard(n: Note, sort: NoteSort, folder: Folder?, selected: Boolean
             Meta(if (inBin) counted(NoteQuery.daysLeftInBin(n, now), "day") + " left" else dateText(NoteQuery.dateOf(n, sort), now), Modifier.weight(1f), maxLines = 1)
             if (n.audio.isNotEmpty()) Icon(Ic.mic, "Has recordings", Modifier.padding(start = 4.dp).size(14.dp), tint = G.Ai)
             if (n.locked) Icon(Ic.lock, "Locked", Modifier.padding(start = 4.dp).size(14.dp), tint = G.Ink3)
-            if (n.favourite) Icon(Ic.starFilled, "Favourite", Modifier.padding(start = 4.dp).size(14.dp), tint = G.Accent)
+            if (n.favourite) Icon(Ic.starFilled, "Favourite", Modifier.padding(start = 4.dp).size(14.dp), tint = G.AccentText)
             if (total > 0 && !n.locked) { Spacer(Modifier.width(6.dp)); Chip("$done/$total", if (done == total) Tone.Ok else Tone.Neutral) }
         }
     }
@@ -441,14 +441,14 @@ private fun NoteCard(n: Note, sort: NoteSort, folder: Folder?, selected: Boolean
 
 @Composable
 private fun SimpleRow(n: Note, sort: NoteSort, folder: Folder?, selected: Boolean, inBin: Boolean, now: Long, onTap: () -> Unit, onLong: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) G.AccentSel else Color(0x80FFFFFF))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) G.AccentSel else G.surface(0x80))
         .combinedClickable(onClick = onTap, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (folder != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(folderColor(folder.color))); Spacer(Modifier.width(8.dp)) }
             Text(n.title.ifBlank { "Untitled" }, Modifier.weight(1f), style = G.ItemTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (n.audio.isNotEmpty()) Icon(Ic.mic, null, Modifier.padding(start = 6.dp).size(14.dp), tint = G.Ai)
             if (n.locked) Icon(Ic.lock, null, Modifier.padding(start = 6.dp).size(14.dp), tint = G.Ink3)
-            if (n.favourite) Icon(Ic.starFilled, null, Modifier.padding(start = 6.dp).size(14.dp), tint = G.Accent)
+            if (n.favourite) Icon(Ic.starFilled, null, Modifier.padding(start = 6.dp).size(14.dp), tint = G.AccentText)
             Spacer(Modifier.width(8.dp))
             Meta(if (inBin) "${NoteQuery.daysLeftInBin(n, now)} d left" else dateText(NoteQuery.dateOf(n, sort), now))
         }
@@ -463,7 +463,7 @@ private fun SelectionBar(
 ) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(top = 8.dp)
-            .glass(RoundedCornerShape(24.dp), SolidColor(Color(0xF7FFFFFF))).padding(horizontal = 8.dp, vertical = 4.dp),
+            .glass(RoundedCornerShape(24.dp), SolidColor(G.surface(0xF7))).padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RoundGlass(Ic.close, "Cancel selection", onClear)
@@ -481,7 +481,7 @@ private fun SelectionBar(
             val allFav = notes.all { it.favourite }
             RoundGlass(if (allFav) Ic.starFilled else Ic.star, if (allFav) "Remove from favourites" else "Add to favourites", {
                 notes.forEach { app.db.saveNote(it.copy(pinned = !allFav), edited = false) }; onDone()
-            }, tint = G.Accent)
+            }, tint = G.AccentText)
             val allLocked = notes.all { it.locked }
             RoundGlass(if (allLocked) Ic.unlock else Ic.lock, if (allLocked) "Unlock" else "Lock", {
                 if (allLocked) unlock("Unlock ${counted(notes.size, "note")}") { notes.forEach { app.db.saveNote(it.copy(locked = false), edited = false) }; onDone() }
@@ -508,7 +508,7 @@ private fun NotesDrawer(app: WhisperAshApp, all: List<Note>, folders: List<Folde
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxHeight().width(316.dp).statusBarsPadding().padding(start = 10.dp, top = 6.dp, bottom = bottomClearance() - 30.dp)
-                .glass(RoundedCornerShape(28.dp), SolidColor(Color(0xF2FFFFFF))).verticalScroll(rememberScrollState()).padding(14.dp),
+                .glass(RoundedCornerShape(28.dp), SolidColor(G.surface(0xF2))).verticalScroll(rememberScrollState()).padding(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Notes", Modifier.weight(1f), style = G.SectionTitle)
@@ -643,7 +643,7 @@ fun NoteBodyView(
 ) {
     val blocks = remember(body) { NoteBlocks.parse(body) }
     val short = maxBlocks < Int.MAX_VALUE
-    val text = TextStyle(fontSize = fontSize, lineHeight = fontSize * 1.42f, color = G.Ink, fontFeatureSettings = "tnum")
+    val text = TextStyle(fontSize = fontSize, lineHeight = fontSize * 1.42f, color = G.Ink, fontFamily = G.NoteFamily, fontFeatureSettings = "tnum")
     // Ticked items sit together at the end, as in Samsung Notes / Keep (the stored order is unchanged).
     val open = blocks.filterNot { it is NoteBlock.Todo && it.done }
     val ticked = blocks.filterIsInstance<NoteBlock.Todo>().filter { it.done }
@@ -868,10 +868,9 @@ private fun NoteEditor(
                     textStyle = G.EntryTitle, cursorBrush = SolidColor(G.Accent),
                     decorationBox = { inner -> Box { if (title.isEmpty()) Text("Title", style = G.EntryTitle.copy(color = G.Ink3)); inner() } })
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Meta("Edited " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(note.editedMs)) +
-                        if (System.currentTimeMillis() - note.editedMs > 86_400_000L) ", " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(note.editedMs)) else "")
+                    Meta(NoteTimes.line(note.createdMs, note.editedMs), Modifier.weight(1f, fill = false))
                     folders.firstOrNull { it.id == note.folderId }?.let { f -> Chip(f.name, Tone.Neutral, icon = Ic.folder) }
-                    if (note.favourite) Icon(Ic.starFilled, "Favourite", Modifier.size(16.dp), tint = G.Accent)
+                    if (note.favourite) Icon(Ic.starFilled, "Favourite", Modifier.size(16.dp), tint = G.AccentText)
                     if (note.locked) Icon(Ic.lock, "Locked", Modifier.size(16.dp), tint = G.Ink3)
                 }
                 if (note.audio.isNotEmpty()) {
@@ -904,14 +903,14 @@ private fun NoteEditor(
                 if (aiError.isNotEmpty()) { Spacer(Modifier.height(10.dp)); NoteBox(aiError, Tone.Bad) }
                 Spacer(Modifier.height(12.dp))
                 if (editing && working == null) {
-                    val look = remember { NoteLook(G.Ink3, G.Accent) }
+                    val look = remember(G.dark) { NoteLook(G.Ink3, G.Accent) }
                     BasicTextField(body, { v ->
                         val edit = NoteFormat.shortcut(body.text, v.text, v.selection.start)
                             ?: NoteFormat.continueList(body.text, v.text, v.selection.start)
                         setBody(if (edit != null) TextFieldValue(edit.text, TextRange(edit.selStart, edit.selEnd)) else v)
-                    }, Modifier.fillMaxWidth().heightIn(min = 240.dp), textStyle = G.Body.copy(fontSize = 18.sp, lineHeight = 28.sp), cursorBrush = SolidColor(G.Accent),
+                    }, Modifier.fillMaxWidth().heightIn(min = 240.dp), textStyle = G.Body.copy(fontSize = G.NoteSp.sp, lineHeight = (G.NoteSp * 1.55f).sp, fontFamily = G.NoteFamily), cursorBrush = SolidColor(G.Accent),
                         visualTransformation = look,
-                        decorationBox = { inner -> Box { if (body.text.isEmpty()) Text("Write. Type - for a list, [] for a checklist, # for a heading.", style = G.Body.copy(fontSize = 18.sp, color = G.Ink3)); inner() } })
+                        decorationBox = { inner -> Box { if (body.text.isEmpty()) Text("Write. Type - for a list, [] for a checklist, # for a heading.", style = G.Body.copy(fontSize = G.NoteSp.sp, fontFamily = G.NoteFamily, color = G.Ink3)); inner() } })
                 } else {
                     Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).clickable(enabled = working == null) { editing = true }) {
                         if (body.text.isBlank()) Text(if (working != null) "" else "Empty note. Tap to write.", style = G.Body.copy(color = G.Ink3))
@@ -925,7 +924,7 @@ private fun NoteEditor(
             // ---- a small toolbar over selected text ----
             if (editing && working == null && !body.selection.collapsed) Row(
                 Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)
-                    .glass(G.Pill, SolidColor(Color(0xF2FFFFFF))).padding(horizontal = 4.dp, vertical = 2.dp),
+                    .glass(G.Pill, SolidColor(G.surface(0xF2))).padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 fun apply(e: NoteFormat.Edit) = setBody(TextFieldValue(e.text, TextRange(e.selStart, e.selEnd)))
@@ -937,7 +936,7 @@ private fun NoteEditor(
             }
             // ---- bottom: formatting bar while writing, else "Add recording" ----
             if (editing && working == null) Row(
-                Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(bottom = 8.dp).glass(G.Pill, SolidColor(Color(0xEBFFFFFF))).padding(5.dp),
+                Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(bottom = 8.dp).glass(G.Pill, SolidColor(G.surface(0xEB))).padding(5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 fun fmt(kind: NoteFormat.Kind) {
@@ -956,7 +955,7 @@ private fun NoteEditor(
                 Btn("Done", { save(); autoTitle(); editing = false }, kind = BtnKind.Tint, icon = Ic.check)
             } else Row(
                 Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(bottom = bottomClearance() - 6.dp)
-                    .glass(G.Pill, SolidColor(Color(0xA6FFFFFF))).padding(6.dp),
+                    .glass(G.Pill, SolidColor(G.surface(0xA6))).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Btn("Write", { editing = true }, kind = BtnKind.Glass, icon = Ic.pen, enabled = working == null)

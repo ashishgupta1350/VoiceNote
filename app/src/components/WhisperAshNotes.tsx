@@ -10,6 +10,7 @@ import {
   toEditorNoteMarkdown,
   toStoredNoteMarkdown,
 } from "../utils/whisperashNoteMarkdown";
+import { noteTimeLine, onNoteLookChange, readNoteLook } from "../utils/whisperashNoteLook";
 
 type Draft = { id?: string; updatedAt?: number; title: string; body: string };
 const blank: Draft = { title: "", body: "" };
@@ -28,6 +29,8 @@ export default function WhisperAshNotes() {
   // The editor is mounted afresh for each note it loads; typing never reloads it.
   const [editorLoad, setEditorLoad] = useState({ key: 0, markdown: "" });
   const loadVersion = useRef(0);
+  const [look, setLook] = useState(readNoteLook);
+  useEffect(() => onNoteLookChange(() => setLook(readNoteLook())), []);
   const editorFocus = useRef<Editor | null>(null);
   const account = useRef<string | null>(null);
 
@@ -182,11 +185,13 @@ export default function WhisperAshNotes() {
               }
             }}>
             {canEdit ? (
-              <div className="whisperash-note-page">
+              <div className="whisperash-note-page" data-font={look.font} data-size={look.size}
+                data-spacing={look.spacing} data-width={look.width}>
                 <input aria-label="Note title" placeholder="Title" maxLength={200}
                   className="whisperash-note-title" value={titling ? "" : draft.title} disabled={busy}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); editorFocus.current?.commands.focus("start"); } }} />
+                {selected && <p className="whisperash-note-meta">{noteTimeLine(selected.createdAt, selected.updatedAt)}</p>}
                 <p className="whisperash-note-hint">
                   {titling ? "Writing a title…" : draft.title.trim() ? "\u00a0" : "Leave the title empty and one is written for you when you save."}
                 </p>
