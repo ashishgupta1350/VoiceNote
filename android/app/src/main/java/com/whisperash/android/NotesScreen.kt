@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,7 +69,11 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -611,13 +617,16 @@ private fun MoveSheet(app: WhisperAshApp, folders: List<Folder>, current: String
 // Rendering a note body
 // ======================================================================================================
 
-/** **bold** spans as real bold text (the markers hidden). */
+/** **bold** and *italic* spans as real bold and italic text (the markers hidden). */
 fun richText(text: String): AnnotatedString = buildAnnotatedString {
     var i = 0
-    val re = Regex("""\*\*(.+?)\*\*""")
+    val re = Regex("""\*\*(.+?)\*\*|(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])""")
     for (m in re.findAll(text)) {
         append(text.substring(i, m.range.first))
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(m.groupValues[1]) }
+        val bold = m.groupValues[1].isNotEmpty()
+        withStyle(if (bold) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(fontStyle = FontStyle.Italic)) {
+            append(if (bold) m.groupValues[1] else m.groupValues[2])
+        }
         i = m.range.last + 1
     }
     append(text.substring(i))
@@ -661,6 +670,18 @@ private fun BlockView(b: NoteBlock, text: TextStyle, short: Boolean, onToggle: (
                 Text(richText(b.text.removePrefix(NotePrompts.SUMMARY_PREFIX)), Modifier.padding(top = 4.dp), style = text, maxLines = if (short) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             } else Text(richText(b.text), style = text, maxLines = if (short) 4 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         is NoteBlock.Gap -> Spacer(Modifier.height(if (text.fontSize >= 16.sp) 8.dp else 4.dp))
+        is NoteBlock.Heading -> Text(richText(b.text), Modifier.padding(top = if (short) 0.dp else 6.dp),
+            style = text.copy(fontWeight = FontWeight.Bold, fontSize = text.fontSize * when (b.level) { 1 -> 1.4f; 2 -> 1.2f; else -> 1.07f },
+                lineHeight = text.lineHeight * when (b.level) { 1 -> 1.3f; 2 -> 1.15f; else -> 1.05f }),
+            maxLines = if (short) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+        is NoteBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(G.Ink))
+            Spacer(Modifier.width(12.dp))
+            Text(richText(b.text), Modifier.weight(1f), style = text.copy(fontStyle = FontStyle.Italic),
+                maxLines = if (short) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+        }
+        is NoteBlock.Divider -> Text("•   •   •", Modifier.fillMaxWidth().padding(vertical = if (short) 2.dp else 10.dp),
+            style = text.copy(color = G.Ink3, textAlign = TextAlign.Center))
         is NoteBlock.Bullet -> Marked("•", b.indent, b.text, text, short)
         is NoteBlock.Numbered -> Marked(b.number + ".", b.indent, b.text, text, short)
         is NoteBlock.Todo -> Row(
@@ -800,11 +821,26 @@ private fun NoteEditor(
         }
     }
     fun setBody(v: TextFieldValue) { body = v; history.push(title to v.text); hv++ }
+    // A note left with an empty title gets one: a short AI title, else its first words.
+    fun autoTitle() {
+        if (title.isNotBlank() || body.text.isBlank() || working != null) return
+        val text = body.text
+        app.scope.launch {
+            val made = app.notes.title(text)
+            val cur = app.db.note(id) ?: return@launch
+            if (cur.title.isBlank() && made.isNotBlank()) {
+                app.db.saveNote(cur.copy(title = made), edited = false)
+                app.sync.requestSync(SyncClient.Reason.CHANGE)
+                withContext(Dispatchers.Main) { if (title.isBlank()) title = made }
+            }
+        }
+    }
     fun leave() {
         save()
         val cur = app.db.note(id)
         // An empty note nobody wrote anything in is not kept.
         if (cur != null && working == null && cur.title.isBlank() && cur.body.isBlank() && cur.audio.isEmpty()) app.db.deleteNote(id)
+        else autoTitle()
         onBack()
     }
     // Auto-save shortly after typing stops.
@@ -868,11 +904,14 @@ private fun NoteEditor(
                 if (aiError.isNotEmpty()) { Spacer(Modifier.height(10.dp)); NoteBox(aiError, Tone.Bad) }
                 Spacer(Modifier.height(12.dp))
                 if (editing && working == null) {
+                    val look = remember { NoteLook(G.Ink3, G.Accent) }
                     BasicTextField(body, { v ->
-                        val cont = NoteFormat.continueList(body.text, v.text, v.selection.start)
-                        setBody(if (cont != null) TextFieldValue(cont.text, TextRange(cont.selStart, cont.selEnd)) else v)
-                    }, Modifier.fillMaxWidth().heightIn(min = 240.dp), textStyle = G.Body.copy(lineHeight = 25.sp), cursorBrush = SolidColor(G.Accent),
-                        decorationBox = { inner -> Box { if (body.text.isEmpty()) Text("Write, or use the bar below for lists and checklists.", style = G.Body.copy(color = G.Ink3)); inner() } })
+                        val edit = NoteFormat.shortcut(body.text, v.text, v.selection.start)
+                            ?: NoteFormat.continueList(body.text, v.text, v.selection.start)
+                        setBody(if (edit != null) TextFieldValue(edit.text, TextRange(edit.selStart, edit.selEnd)) else v)
+                    }, Modifier.fillMaxWidth().heightIn(min = 240.dp), textStyle = G.Body.copy(fontSize = 18.sp, lineHeight = 28.sp), cursorBrush = SolidColor(G.Accent),
+                        visualTransformation = look,
+                        decorationBox = { inner -> Box { if (body.text.isEmpty()) Text("Write. Type - for a list, [] for a checklist, # for a heading.", style = G.Body.copy(fontSize = 18.sp, color = G.Ink3)); inner() } })
                 } else {
                     Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).clickable(enabled = working == null) { editing = true }) {
                         if (body.text.isBlank()) Text(if (working != null) "" else "Empty note. Tap to write.", style = G.Body.copy(color = G.Ink3))
@@ -882,6 +921,19 @@ private fun NoteEditor(
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+            }
+            // ---- a small toolbar over selected text ----
+            if (editing && working == null && !body.selection.collapsed) Row(
+                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)
+                    .glass(G.Pill, SolidColor(Color(0xF2FFFFFF))).padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                fun apply(e: NoteFormat.Edit) = setBody(TextFieldValue(e.text, TextRange(e.selStart, e.selEnd)))
+                SelectionButton("B", "Bold", FontWeight.Bold) { apply(NoteFormat.toggleBold(body.text, body.selection.start, body.selection.end)) }
+                SelectionButton("I", "Italic", italic = true) { apply(NoteFormat.toggleItalic(body.text, body.selection.start, body.selection.end)) }
+                SelectionButton("H1", "Heading") { apply(NoteFormat.toggleBlock(body.text, body.selection.start, body.selection.end, "# ")) }
+                SelectionButton("H2", "Subheading") { apply(NoteFormat.toggleBlock(body.text, body.selection.start, body.selection.end, "## ")) }
+                SelectionButton("❝", "Quote") { apply(NoteFormat.toggleBlock(body.text, body.selection.start, body.selection.end, "> ")) }
             }
             // ---- bottom: formatting bar while writing, else "Add recording" ----
             if (editing && working == null) Row(
@@ -901,7 +953,7 @@ private fun NoteEditor(
                 }
                 FormatButton(Ic.mic, "Add recording") { save(); onAddVoice() }
                 Spacer(Modifier.weight(1f))
-                Btn("Done", { save(); editing = false }, kind = BtnKind.Tint, icon = Ic.check)
+                Btn("Done", { save(); autoTitle(); editing = false }, kind = BtnKind.Tint, icon = Ic.check)
             } else Row(
                 Modifier.fillMaxWidth().padding(horizontal = Gutter).padding(bottom = bottomClearance() - 6.dp)
                     .glass(G.Pill, SolidColor(Color(0xA6FFFFFF))).padding(6.dp),
@@ -976,6 +1028,14 @@ private fun NoteEditor(
                 app.sync.requestSync(SyncClient.Reason.CHANGE)
             }
         }
+    }
+}
+
+@Composable
+private fun SelectionButton(label: String, description: String, weight: FontWeight = FontWeight.SemiBold, italic: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick)
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Text(label, style = G.Body.copy(fontWeight = weight, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, color = G.Ink))
     }
 }
 

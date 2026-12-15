@@ -24,6 +24,16 @@ const upstream = http.createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     res.setHeader('x-ratelimit-remaining-requests', '1999');
     if (req.url.endsWith('/audio/transcriptions')) return res.end(JSON.stringify({ text: sttText, duration: 60, segments: [{ no_speech_prob: 0.01 }] }));
+    if (req.url.includes(':streamGenerateContent')) {
+      res.setHeader('content-type', 'text/event-stream');
+      res.write('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Your notes say ' }] } }] }) + '\r\n\r\n');
+      return res.end('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'milk [S1].' }] }, finishReason: 'STOP' }] }) + '\r\n\r\n');
+    }
+    if (req.url.includes(':generateContent') && body.includes('google_search')) {
+      return res.end(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'It is sunny.' }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.test/w', title: 'Weather' } }] } }],
+      }));
+    }
     if (req.url.includes(':generateContent')) {
       const audio = body.includes('inline_data');
       return res.end(JSON.stringify({
@@ -397,6 +407,92 @@ try {
     assert.equal(ok.status, 200, ok.text);
     const pull = await call('/sync/pull', { token: tokenM, body: { cursor: {} } });
     assert.equal(pull.body.items.find((x) => x.kind === 'folders' && x.id === 'f1').data.name, 'Work');
+  });
+  // ---- Ask WhisperAsh: chat over notes (+ Google Search), its own daily cap, chats sync ----
+  const tokenA = await register(`ask-${run}@example.test`);
+  const aday = day1 + 30 * 864e5;                       // a fresh India day
+  const askHeaders = (t = aday) => ({ ...at(t), 'x-whisperash-purpose': 'assistant' });
+  const question = (extra = {}) => ({
+    systemInstruction: { parts: [{ text: 'Answer from the sources.' }] },
+    contents: [{ role: 'user', parts: [{ text: '<sources>[S1] Note: buy milk</sources> What do I need?' }] }],
+    ...extra,
+  });
+  await step('assistant: Google Search answer passes through and counts one assistant request', async () => {
+    seen.length = 0;
+    const r = await call('/gemini/v1beta/models/gemini-3.6-flash:generateContent', {
+      token: tokenA, headers: askHeaders(),
+      body: question({ tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 999999, thinkingConfig: { thinkingLevel: 'minimal' } } }),
+    });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.candidates[0].groundingMetadata.groundingChunks[0].web.uri, 'https://example.test/w');
+    assert.equal(r.headers.get('x-whisperash-assistant-left'), '100');
+    const sent = JSON.parse(seen.find((x) => x.path.includes('gemini-3.6-flash:generateContent')).body);
+    assert.equal(sent.generationConfig.maxOutputTokens, 8192, 'output is capped');
+    assert.equal(sent.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
+    assert.deepEqual(sent.tools, [{ google_search: {} }]);
+    assert.equal(seen.at(-1).auth, OWNER_GEMINI);
+    const me = await call('/me', { method: 'GET', token: tokenA, headers: at(aday) });
+    assert.equal(me.body.plan.assistantUsed, 1);
+    assert.equal(me.body.plan.assistantLimit, 100);
+    assert.equal(me.body.plan.used, 0, 'no dictation words');
+    assert.equal(me.body.plan.meetingSeconds, 0, 'no meeting minutes');
+  });
+  await step('assistant: streamed answers arrive as server-sent events', async () => {
+    const res = await fetch(BASE + '/gemini/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent', {
+      method: 'POST', headers: { authorization: `Bearer ${tokenA}`, 'content-type': 'application/json', ...askHeaders() },
+      body: JSON.stringify(question()),
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /event-stream/);
+    const text = await res.text();
+    assert.match(text, /Your notes say/);
+    assert.match(text, /milk \[S1\]/);
+    assert.ok(seen.some((x) => x.path.includes(':streamGenerateContent?alt=sse')), 'asks Gemini for SSE');
+  });
+  await step('assistant: audio, other tools, other models and plain streaming are refused', async () => {
+    const audio = await call('/gemini/v1beta/models/gemini-3.6-flash:generateContent', {
+      token: tokenA, headers: askHeaders(), body: { contents: [{ role: 'user', parts: [{ text: 'x' }, { inline_data: { mime_type: 'audio/webm', data: 'AAAA' } }] }] },
+    });
+    assert.equal(audio.status, 400);
+    assert.equal(audio.body.error.code, 'invalid_request');
+    const tool = await call('/gemini/v1beta/models/gemini-3.6-flash:generateContent', {
+      token: tokenA, headers: askHeaders(), body: question({ tools: [{ code_execution: {} }] }),
+    });
+    assert.equal(tool.status, 400);
+    const model = await call('/gemini/v1beta/models/gemini-9-ultra:generateContent', { token: tokenA, headers: askHeaders(), body: question() });
+    assert.equal(model.status, 400);
+    assert.equal(model.body.error.code, 'model_not_allowed');
+    const plainStream = await call('/gemini/v1beta/models/gemini-3.6-flash:streamGenerateContent', { token: tokenA, headers: at(aday), body: question() });
+    assert.equal(plainStream.status, 404, 'streaming is for the assistant only');
+    const me = await call('/me', { method: 'GET', token: tokenA, headers: at(aday) });
+    assert.equal(me.body.plan.assistantUsed, 2, 'refused requests are not counted');
+  });
+  await step('assistant: the admin daily cap stops answers until midnight India time', async () => {
+    let r = await call('/admin/api/config', { method: 'PUT', token: tokenAdmin, body: { assistant_daily_cap: 3 } });
+    assert.equal(r.status, 200, r.text);
+    const ov = await call('/admin/api/overview', { method: 'GET', token: tokenAdmin, headers: at(aday) });
+    assert.equal(ov.body.config.assistant_daily_cap, 3);
+    assert.ok(ov.body.totals.assistantToday >= 2);
+    r = await call('/gemini/v1beta/models/gemini-3.6-flash:generateContent', { token: tokenA, headers: askHeaders(), body: question() });
+    assert.equal(r.status, 200, r.text);
+    r = await call('/gemini/v1beta/models/gemini-3.6-flash:generateContent', { token: tokenA, headers: askHeaders(), body: question() });
+    assert.equal(r.status, 429);
+    assert.equal(r.body.error.code, 'assistant_limit');
+    r = await call('/gemini/v1beta/models/gemini-3.6-flash:generateContent', { token: tokenA, headers: askHeaders(aday + 864e5), body: question() });
+    assert.equal(r.status, 200, 'a new India day starts fresh');
+    await call('/admin/api/config', { method: 'PUT', token: tokenAdmin, body: { assistant_daily_cap: 100 } });
+  });
+  await step('sync: saved chats (kind chats) push and pull, up to 512 KB each', async () => {
+    const msgs = Array.from({ length: 40 }, (_, i) => ({ id: 'm' + i, role: i % 2 ? 'assistant' : 'user', text: 'x'.repeat(7000), ts: i }));
+    const chat = { kind: 'chats', id: 'c1', updated_at: Date.now(), data: { title: 'Groceries', createdMs: 1, context: { notes: true, diaries: false, meetings: true, web: false }, messages: msgs } };
+    const ok = await call('/sync/push', { token: tokenA, body: { items: [chat] } });
+    assert.equal(ok.status, 200, ok.text);
+    const tooBig = await call('/sync/push', { token: tokenA, body: { items: [{ ...chat, id: 'c2', data: { messages: [{ text: 'x'.repeat(600 * 1024) }] } }] } });
+    assert.equal(tooBig.body.error, 'item_too_large');
+    const pull = await call('/sync/pull', { token: tokenA, body: { cursor: {} } });
+    const c = pull.body.items.find((x) => x.kind === 'chats' && x.id === 'c1');
+    assert.equal(c.data.messages.length, 40);
+    assert.equal(c.data.context.meetings, true);
   });
   await step('admin page is served with a strict content security policy', async () => {
     const r = await fetch(BASE + '/admin');

@@ -1705,6 +1705,112 @@ a:hover {
 
 /* ── TipTap / ProseMirror Rich Text Editor ── */
 
+/* WhisperAsh notes: a quiet reading page in the style of Medium. */
+.whisperash-note-page {
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 2rem 1.5rem 1.25rem;
+}
+
+.whisperash-note-title {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: "Sitka Display", Charter, Georgia, Cambria, serif;
+  font-size: 2.25rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-foreground);
+}
+
+.whisperash-note-title::placeholder {
+  color: color-mix(in oklab, var(--color-muted-foreground) 55%, transparent);
+}
+
+.whisperash-note-hint {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-muted-foreground);
+}
+
+.whisperash-note-body {
+  min-height: 50vh;
+  height: auto;
+}
+
+.whisperash-note-body .rich-text-editor-content {
+  padding: 0 0 2rem;
+  min-height: 50vh;
+  font-family: "Sitka Text", Charter, Georgia, Cambria, serif;
+  font-size: 1.1875rem;
+  line-height: 1.75;
+  letter-spacing: -0.003em;
+}
+
+.whisperash-note-body .rich-text-editor-content p {
+  margin-bottom: 0.9rem;
+}
+
+.whisperash-note-body .rich-text-editor-content h1 {
+  font-family: "Sitka Display", Charter, Georgia, serif;
+  font-size: 1.75rem;
+  line-height: 1.25;
+  margin: 1.75rem 0 0.5rem;
+}
+
+.whisperash-note-body .rich-text-editor-content h2 {
+  font-family: "Sitka Display", Charter, Georgia, serif;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  margin: 1.5rem 0 0.4rem;
+}
+
+.whisperash-note-body .rich-text-editor-content h3 {
+  font-size: 1.1875rem;
+  margin: 1.25rem 0 0.3rem;
+}
+
+.whisperash-note-body .rich-text-editor-content ul,
+.whisperash-note-body .rich-text-editor-content ol {
+  padding-inline-start: 1.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.whisperash-note-body .rich-text-editor-content li p {
+  margin-bottom: 0.2rem;
+}
+
+.whisperash-note-body .rich-text-editor-content blockquote {
+  border-inline-start: 3px solid var(--color-foreground);
+  padding-inline-start: 1.1rem;
+  font-style: italic;
+  color: var(--color-foreground);
+}
+
+.whisperash-note-body .rich-text-editor-content hr {
+  border: 0;
+  margin: 2rem 0;
+  text-align: center;
+  height: 1.5rem;
+}
+
+.whisperash-note-body .rich-text-editor-content hr::before {
+  content: "\2022  \2022  \2022";
+  letter-spacing: 0.75rem;
+  color: var(--color-muted-foreground);
+}
+
+.whisperash-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
 .rich-text-editor-content {
   outline: none;
   unicode-bidi: plaintext;

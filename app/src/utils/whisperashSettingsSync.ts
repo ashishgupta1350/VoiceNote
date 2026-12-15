@@ -94,6 +94,71 @@ export interface WhisperAshNote {
   folderId: string | null;
 }
 
+export interface WhisperAshChatContext {
+  notes: boolean;
+  diaries: boolean;
+  meetings: boolean;
+  web: boolean;
+  /** Only items from this day on / up to this day (ms), or null. */
+  from: number | null;
+  to: number | null;
+  /** When set, only these items (notes, diaries or meetings by id). */
+  ids: string[];
+}
+
+export interface WhisperAshChatSource {
+  type: "note" | "diary" | "meeting" | "web";
+  id?: string;
+  title: string;
+  url?: string;
+  n?: number;
+}
+
+export interface WhisperAshChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  ts: number;
+  sources?: WhisperAshChatSource[];
+  pending?: boolean;
+  error?: string;
+  note?: string;
+}
+
+export interface WhisperAshChatSummary {
+  id: string;
+  updatedAt: number;
+  title: string;
+  createdMs: number;
+  preview: string;
+  count: number;
+}
+
+export interface WhisperAshChat {
+  id: string;
+  updatedAt: number;
+  title: string;
+  createdMs: number;
+  context: WhisperAshChatContext;
+  messages: WhisperAshChatMessage[];
+}
+
+export interface WhisperAshChatItem {
+  type: "note" | "diary" | "meeting";
+  id: string;
+  title: string;
+  date: number;
+}
+
+export interface WhisperAshChatStream {
+  chatId: string;
+  messageId: string;
+  text: string;
+  done?: boolean;
+  sources?: WhisperAshChatSource[];
+  error?: string | null;
+}
+
 export type WhisperAshMeetingStatus = "recording" | "transcribing" | "done" | "failed";
 
 export interface WhisperAshMeetingProgress {
@@ -170,6 +235,18 @@ export interface WhisperAshBridge {
     Promise<WhisperAshMeetingResult<{ id: string; updatedAt: number }>>;
   notesDelete: (payload: Pick<WhisperAshNote, "id" | "updatedAt">) => Promise<WhisperAshMeetingResult<void>>;
   onNotesChanged: (cb: () => void) => () => void;
+  notesTitle: (text: string) => Promise<WhisperAshMeetingResult<string>>;
+  chatsList: () => Promise<WhisperAshMeetingResult<WhisperAshChatSummary[]>>;
+  chatGet: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshChat | null>>;
+  chatCreate: (context?: Partial<WhisperAshChatContext>) => Promise<WhisperAshMeetingResult<WhisperAshChat>>;
+  chatRename: (id: string, title: string) => Promise<WhisperAshMeetingResult<WhisperAshChat>>;
+  chatSetContext: (id: string, context: WhisperAshChatContext) => Promise<WhisperAshMeetingResult<WhisperAshChat>>;
+  chatDelete: (id: string) => Promise<WhisperAshMeetingResult<{ ok: boolean }>>;
+  chatAsk: (id: string, text: string) => Promise<WhisperAshMeetingResult<{ chatId: string; messageId: string }>>;
+  chatStop: (id: string) => Promise<WhisperAshMeetingResult<{ ok: boolean }>>;
+  chatItems: () => Promise<WhisperAshMeetingResult<WhisperAshChatItem[]>>;
+  onChatStream: (cb: (p: WhisperAshChatStream) => void) => () => void;
+  onChatsChanged: (cb: () => void) => () => void;
   meetingStart: (kind?: WhisperAshRecordingKind) => Promise<WhisperAshMeetingResult<{ id: string }>>;
   meetingAppend: (p: {
     id: string;

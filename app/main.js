@@ -853,6 +853,7 @@ function setupWhisperAshSync() {
       (details) => whisperashSync.noteGroqHeaders(details)
     );
     setupWhisperAshMeetings();
+    setupWhisperAshAssistant();
     whisperashSync.init();
   } catch (err) {
     debugLogger.error("WhisperAsh sync failed to start", { error: err.message });
@@ -994,6 +995,67 @@ function setupWhisperAshMeetings() {
       return result;
     })(event, payload);
   });
+}
+
+// "Ask WhisperAsh": chats over the user's notes, diaries and meetings (+ Google Search).
+let whisperashAssistant = null;
+function setupWhisperAshAssistant() {
+  const { WhisperAshAssistant } = require("./src/helpers/whisperashAssistant");
+  const { broadcastToWindows } = require("./src/helpers/windowBroadcast");
+  const owner = () => whisperashSync.config.userId || "";
+  const recordings = (kind, type) => {
+    if (!whisperashMeetings) return [];
+    return whisperashMeetings
+      .list({ kind })
+      .filter((m) => m.status === "done")
+      .map((m) => {
+        const d = whisperashMeetings.get({ id: m.id }) || {};
+        const text = [d.summary || "", d.transcript ? "Transcript:\n" + d.transcript : ""].filter(Boolean).join("\n\n");
+        return { type, id: m.id, title: m.title, date: m.createdMs || 0, text };
+      });
+  };
+  whisperashAssistant = new WhisperAshAssistant({
+    chats: whisperashSync.chats,
+    getOwner: owner,
+    getKeys: () => ({
+      gemini: environmentManager?.getGeminiKey?.() || "",
+      groq: environmentManager?.getGroqKey?.() || "",
+    }),
+    getAccount: () => whisperashSync.meetingAccount(),
+    getDocs: () => [
+      ...whisperashSync.notes
+        .list(owner())
+        .notes.filter((n) => !n.locked)
+        .map((n) => ({ type: "note", id: n.id, title: n.title, date: n.updatedAt, text: n.body })),
+      ...recordings("diaries", "diary"),
+      ...recordings("meetings", "meeting"),
+    ],
+    fetch: (url, init) => net.fetch(url, init),
+    broadcast: (channel, payload) => broadcastToWindows(channel, payload),
+    onChange: () => {
+      whisperashSync.requestSync("change");
+      broadcastToWindows("whisperash-chats-changed", {});
+    },
+    log: (level, message, meta) => debugLogger[level]?.(message, meta, "assistant"),
+  });
+  const a = whisperashAssistant;
+  const guard = (fn) => async (_event, payload) => {
+    try {
+      return { ok: true, result: await fn(payload || {}) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  };
+  ipcMain.handle("whisperash-chats-list", guard(() => a.list()));
+  ipcMain.handle("whisperash-chat-get", guard((p) => a.get(p)));
+  ipcMain.handle("whisperash-chat-create", guard((p) => a.create(p)));
+  ipcMain.handle("whisperash-chat-rename", guard((p) => a.rename(p)));
+  ipcMain.handle("whisperash-chat-context", guard((p) => a.setContext(p)));
+  ipcMain.handle("whisperash-chat-delete", guard((p) => a.remove(p)));
+  ipcMain.handle("whisperash-chat-ask", guard((p) => a.ask(p)));
+  ipcMain.handle("whisperash-chat-stop", guard((p) => a.stop(p)));
+  ipcMain.handle("whisperash-chat-items", guard(() => a.items()));
+  ipcMain.handle("whisperash-notes-title", guard((p) => a.title(p)));
 }
 
 function registerSidecars() {

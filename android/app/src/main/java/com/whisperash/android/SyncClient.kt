@@ -209,6 +209,7 @@ class SyncClient(
             val force = reason == Reason.MANUAL || reason == Reason.LOGIN
             pushRecordings(RecordingKind.MEETING, force)
             pushRecordings(RecordingKind.DIARY, force)
+            pushChats(force)
             pull()
             settings.lastSyncAt = System.currentTimeMillis()
             settings.lastSyncError = ""
@@ -354,6 +355,34 @@ class SyncClient(
         }
     }
 
+    /** Ask WhisperAsh chats, alone like notes: an older server's 400 waits 6 h; a chat too large stays on this phone. */
+    private fun pushChats(force: Boolean) {
+        if (!force && System.currentTimeMillis() - settings.chatsUnsupportedAt < 6 * 3_600_000L) return
+        while (true) {
+            val rows = db.dirtyChats(MEETING_BATCH)
+            if (rows.isEmpty()) return
+            for (r in rows) {
+                val one = JSONArray().put(
+                    JSONObject().put("kind", r.kind).put("id", r.id).put("updated_at", r.updatedAt)
+                        .put("deleted", r.deleted).put("data", r.data)
+                )
+                try {
+                    request("/sync/push", JSONObject().put("items", one))
+                } catch (e: HttpError) {
+                    if (e.status == 400 && e.message == "item_too_large") {
+                        Log.w(TAG, "chat ${r.id} is too large to sync; kept on this phone")
+                    } else if (e.status == 400) {
+                        settings.chatsUnsupportedAt = System.currentTimeMillis()
+                        Log.w(TAG, "sync server does not take chats yet; kept on this phone")
+                        return
+                    } else throw e
+                }
+                db.markChatsClean(listOf(r))
+            }
+            settings.chatsUnsupportedAt = 0
+        }
+    }
+
     private fun pull() {
         var cursor: JSONObject? = settings.cursorJson?.let { try { JSONObject(it) } catch (_: Exception) { null } }
         var changed = false
@@ -375,6 +404,8 @@ class SyncClient(
                     if (db.applyRemoteNote(id, ts, deleted, data)) changed = true
                 } else if (kind == "folders") {
                     if (db.applyRemoteFolder(id, ts, deleted, data)) changed = true
+                } else if (kind == "chats") {
+                    if (db.applyRemoteChat(id, ts, deleted, data)) changed = true
                 } else if (kind == "meetings") {
                     if (db.applyRemoteMeeting(id, ts, deleted, data)) changed = true
                 } else if (kind == RecordingKind.DIARY.wireName && settings.userId.isNotEmpty()) {

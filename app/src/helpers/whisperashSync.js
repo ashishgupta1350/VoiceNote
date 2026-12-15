@@ -45,6 +45,7 @@ function broadcast(channel, payload) {
 }
 
 const WhisperAshNotes = require("./whisperashNotes");
+const { WhisperAshChats } = require("./whisperashAssistant");
 
 class WhisperAshSync {
   constructor({ databaseManager }) {
@@ -71,6 +72,7 @@ class WhisperAshSync {
       );
     `);
     this.notes = new WhisperAshNotes(this.db);
+    this.chats = new WhisperAshChats(this.db);
     this.config = this._readConfig();
     if (!this.config.serverUrl) this.config.serverUrl = DEFAULT_SERVER_URL;
     this.timer = null;
@@ -116,7 +118,7 @@ class WhisperAshSync {
 
   getState() {
     const pending = this.db.prepare("SELECT COUNT(*) AS n FROM sync_map WHERE dirty = 1").get().n +
-      this.notes.pending(this.config.userId || "");
+      this.notes.pending(this.config.userId || "") + this.chats.pending(this.config.userId || "");
     return {
       serverUrl: this.config.serverUrl || "",
       email: this.config.email || "",
@@ -261,6 +263,7 @@ class WhisperAshSync {
     if (this.running) await this.running;
     if (!this.config.userId) {
       this.notes.claimLocal(data.user.id);
+      this.chats.claimLocal(data.user.id);
       this.meetingsSource?.claimLocalDiaries(data.user.id);
     }
     if (this.config.userId && this.config.userId !== data.user.id) {
@@ -519,6 +522,29 @@ class WhisperAshSync {
     await this._pushRecordings("meetings");
     await this._pushRecordings("diaries");
     await this._pushNotes();
+    await this._pushChats();
+  }
+
+  // Saved assistant chats (up to ~500 KB each) go a few per request; a server without the
+  // "chats" kind (400 invalid_item) keeps them here until it has it.
+  async _pushChats() {
+    const owner = this.config.userId;
+    if (!owner) return;
+    for (;;) {
+      const rows = this.chats.dirty(owner, 4);
+      if (!rows.length) return;
+      try {
+        await this._request("/sync/push", { body: this._pushBody(rows) });
+        for (const row of rows) this.chats.clean(owner, row);
+      } catch (err) {
+        if (err.status === 400 && err.message === "invalid_item") return;
+        if (err.status === 400 && err.message === "item_too_large") {
+          for (const row of rows) this.chats.clean(owner, row);
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   // Meetings go one per request (each can be up to 512 KB), apart from the other kinds, so a
@@ -569,6 +595,7 @@ class WhisperAshSync {
     let changedHistory = false;
     let changedDictionary = false;
     let changedNotes = false;
+    let changedChats = false;
     let settings = null;
     for (;;) {
       const page = await this._request("/sync/pull", { body: { cursor } });
@@ -578,6 +605,7 @@ class WhisperAshSync {
         if (applied === "dictionary") changedDictionary = true;
         if (applied === "settings") settings = item.data;
         if (applied === "notes" || applied === "folders") changedNotes = true;
+        if (applied === "chats") changedChats = true;
       }
       cursor = page.cursor;
       if (!page.more) break;
@@ -600,9 +628,14 @@ class WhisperAshSync {
     if (changedDictionary) broadcast("dictionary-updated", this.databaseManager.getDictionary());
     if (settings) broadcast("whisperash-apply-settings", settings);
     if (changedNotes) broadcast("whisperash-notes-changed", {});
+    if (changedChats) broadcast("whisperash-chats-changed", {});
   }
 
   _applyRemote(item) {
+    if (item.kind === "chats") {
+      const owner = this.config.userId;
+      return owner && this.chats.applyRemote(owner, item) ? item.kind : null;
+    }
     if (item.kind === "notes" || item.kind === "folders") {
       const owner = this.config.userId;
       return owner && this.notes.applyRemote(owner, item) ? item.kind : null;

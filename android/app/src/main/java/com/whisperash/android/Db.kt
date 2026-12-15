@@ -95,7 +95,7 @@ data class Meeting(
 )
 
 /** Local store. Every syncable row has updated_at (ms) + dirty + deleted, last write wins. */
-class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 6) {
+class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -121,6 +121,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 6)
         upgradeTo4(db)
         upgradeTo5(db)
         upgradeTo6(db)
+        upgradeTo7(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -129,6 +130,92 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 6)
         if (oldVersion < 4) upgradeTo4(db)
         if (oldVersion < 5) upgradeTo5(db)
         if (oldVersion < 6) upgradeTo6(db)
+        if (oldVersion < 7) upgradeTo7(db)
+    }
+
+    /** v7, additive only: saved "Ask WhisperAsh" chats (the whole chat as JSON, synced as kind "chats"). */
+    private fun upgradeTo7(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS chats (
+                id TEXT PRIMARY KEY, data TEXT NOT NULL, created_ms INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 0)"""
+        )
+    }
+
+    // ---------- Ask WhisperAsh chats ----------
+    private fun readChat(c: android.database.Cursor): Chat? = try {
+        ChatJson.fromJson(c.getString(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("updated_at")),
+            JSONObject(c.getString(c.getColumnIndexOrThrow("data"))))
+    } catch (_: Exception) { null }
+
+    /** Saved chats, most recently used first. */
+    fun chats(): List<Chat> {
+        val out = ArrayList<Chat>()
+        readableDatabase.query("chats", null, "deleted = 0", null, null, null, "updated_at DESC").use { c ->
+            while (c.moveToNext()) readChat(c)?.let { out += it }
+        }
+        return out
+    }
+
+    fun chat(id: String): Chat? =
+        readableDatabase.query("chats", null, "id = ? AND deleted = 0", arrayOf(id), null, null, null).use { c ->
+            if (c.moveToFirst()) readChat(c) else null
+        }
+
+    fun newChat(context: ChatContext): Chat {
+        val now = System.currentTimeMillis()
+        return saveChat(Chat(java.util.UUID.randomUUID().toString(), now, "New chat", now, false, context, emptyList()))
+    }
+
+    fun saveChat(chat: Chat): Chat {
+        val now = maxOf(System.currentTimeMillis(), chat.updatedMs + 1)
+        val saved = chat.copy(updatedMs = now)
+        writableDatabase.insertWithOnConflict("chats", null, ContentValues().apply {
+            put("id", saved.id); put("data", ChatJson.toJson(saved).toString()); put("created_ms", saved.createdMs)
+            put("updated_at", now); put("deleted", 0); put("dirty", 1)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+        return saved
+    }
+
+    fun deleteChat(id: String) {
+        writableDatabase.execSQL("UPDATE chats SET deleted = 1, dirty = 1, data = '{}', updated_at = ? WHERE id = ?",
+            arrayOf<Any?>(System.currentTimeMillis(), id))
+    }
+
+    fun dirtyChats(limit: Int): List<Outgoing> {
+        val out = ArrayList<Outgoing>()
+        readableDatabase.rawQuery("SELECT * FROM chats WHERE dirty = 1 LIMIT ?", arrayOf(limit.toString())).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(c.getColumnIndexOrThrow("id"))
+                val ts = c.getLong(c.getColumnIndexOrThrow("updated_at"))
+                val deleted = c.getInt(c.getColumnIndexOrThrow("deleted")) == 1
+                val chat = if (deleted) null else readChat(c)
+                out += Outgoing("chats", id, ts, deleted || chat == null, chat?.let { ChatJson.toSyncJson(it) } ?: JSONObject())
+            }
+        }
+        return out
+    }
+
+    fun markChatsClean(items: List<Outgoing>) {
+        for (it in items) writableDatabase.execSQL("UPDATE chats SET dirty = 0 WHERE id = ? AND updated_at = ?", arrayOf<Any?>(it.id, it.updatedAt))
+    }
+
+    /** Last write wins, as for notes. A chat answering on this phone keeps its pending reply. */
+    fun applyRemoteChat(id: String, updatedAt: Long, deleted: Boolean, data: JSONObject): Boolean {
+        val db = writableDatabase
+        db.rawQuery("SELECT updated_at, dirty FROM chats WHERE id = ?", arrayOf(id)).use { c ->
+            if (c.moveToFirst()) {
+                val localTs = c.getLong(0); val dirty = c.getInt(1) == 1
+                if (dirty && localTs > updatedAt) return false
+                if (!dirty && localTs >= updatedAt) return false
+            } else if (deleted) return false
+        }
+        val created = data.optLong("createdMs", updatedAt)
+        db.insertWithOnConflict("chats", null, ContentValues().apply {
+            put("id", id); put("data", if (deleted) "{}" else data.toString()); put("created_ms", created)
+            put("updated_at", updatedAt); put("deleted", if (deleted) 1 else 0); put("dirty", 0)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+        return true
     }
 
     private fun upgradeTo6(db: SQLiteDatabase) {

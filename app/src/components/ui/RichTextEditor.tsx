@@ -41,6 +41,8 @@ interface RichTextEditorProps {
   editorRef?: MutableRefObject<Editor | null>;
   /** Enables @mention tagging with these people as suggestions. */
   mentionPeople?: MentionPerson[];
+  /** Load a single newline as a line break (WhisperAsh notes). Decided at mount. */
+  lineBreaks?: boolean;
 }
 
 /**
@@ -64,6 +66,7 @@ export function RichTextEditor({
   disabled,
   editorRef,
   mentionPeople,
+  lineBreaks,
 }: RichTextEditorProps) {
   const internalValueRef = useRef(value);
   const suppressUpdateRef = useRef(false);
@@ -85,7 +88,7 @@ export function RichTextEditor({
   const editor = useEditor({
     extensions: [
       ...(withMentions ? [createMentionExtension(() => mentionPeopleRef.current ?? [])] : []),
-      ...createRichTextExtensions(placeholder || ""),
+      ...createRichTextExtensions(placeholder || "", { lineBreaks }),
     ],
     content: value,
     editable: !disabled,

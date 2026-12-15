@@ -155,6 +155,10 @@ class Settings(context: Context) {
     var diariesUnsupportedAt: Long
         get() = prefs.getLong("diaries_unsupported_at", 0)
         set(v) = prefs.edit().putLong("diaries_unsupported_at", v).apply()
+    /** Same as [notesUnsupportedAt], for Ask WhisperAsh chats. */
+    var chatsUnsupportedAt: Long
+        get() = prefs.getLong("chats_unsupported_at", 0)
+        set(v) = prefs.edit().putLong("chats_unsupported_at", v).apply()
     /** Android 13+: the notification permission is asked once, on the first meeting recording. */
     var askedNotifications: Boolean
         get() = prefs.getBoolean("asked_notifications", false)

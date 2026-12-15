@@ -18,6 +18,7 @@ class WhisperAshApp : Application() {
     lateinit var sync: SyncClient
     lateinit var engine: DictationEngine
     lateinit var notes: NoteMaker
+    lateinit var assistant: Assistant
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -37,6 +38,7 @@ class WhisperAshApp : Application() {
         sync = SyncClient(http, settings, secure, db, scope)
         engine = DictationEngine(this)
         notes = NoteMaker(this)
+        assistant = Assistant(this)
         settings.onSyncedChange = { sync.requestSync(SyncClient.Reason.CHANGE) }
         // A new process means no meeting recorder is running: meetings a killed app left mid-way are failed.
         // Done before anything else can start a recording, so a new one is never caught by it.

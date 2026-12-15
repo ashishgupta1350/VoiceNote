@@ -3,7 +3,8 @@
 // opaque session tokens (only their SHA-256 is stored). Sync: last-write-wins per record.
 // Gateway: signed-in users dictate through the owner's Groq/Gemini keys (/groq/*, /gemini/*)
 // with a per-user word limit; the meeting recorder uses /gemini/*:generateContent, /deepgram/* and
-// Groq with a per-user meeting-minutes limit. The owner manages users, limits and keys at /admin.
+// Groq with a per-user meeting-minutes limit. The "Ask WhisperAsh" chat uses /gemini/* (generate or
+// stream, optional Google Search) with purpose "assistant" and its own daily request cap. The owner manages users, limits and keys at /admin.
 // No key or admin email lives in this file: they are Worker secrets (see wrangler.toml).
 
 import ADMIN_HTML from './admin.html';
@@ -17,7 +18,9 @@ const PUSH_LIMIT = 200;
 const MAX_ITEM_BYTES = 64 * 1024;
 const MAX_MEETING_ITEM_BYTES = 512 * 1024;  // a 2-3 hour transcript + summary (text only, never audio)
 const MAX_PUSH_BODY = 6 * 1024 * 1024;
-const KINDS = new Set(['history', 'dictionary', 'settings', 'notes', 'meetings', 'folders', 'diaries']);
+const KINDS = new Set(['history', 'dictionary', 'settings', 'notes', 'meetings', 'folders', 'diaries', 'chats']);
+// Kinds whose items may be large: long transcripts, and saved assistant chats.
+const LARGE_KINDS = new Set(['meetings', 'diaries', 'chats']);
 
 const enc = new TextEncoder();
 
@@ -273,7 +276,7 @@ async function push(request, env, session) {
     if (!it || !KINDS.has(it.kind) || typeof it.id !== 'string' || !it.id || it.id.length > 100) throw new HttpError(400, 'invalid_item');
     if (!Number.isFinite(it.updated_at)) throw new HttpError(400, 'invalid_item');
     const data = JSON.stringify(it.data ?? {});
-    if (data.length > (it.kind === 'meetings' || it.kind === 'diaries' ? MAX_MEETING_ITEM_BYTES : MAX_ITEM_BYTES)) throw new HttpError(400, 'item_too_large');
+    if (data.length > (LARGE_KINDS.has(it.kind) ? MAX_MEETING_ITEM_BYTES : MAX_ITEM_BYTES)) throw new HttpError(400, 'item_too_large');
     // Clamp client clocks that run far ahead so one bad clock cannot win forever.
     const updatedAt = Math.min(Math.trunc(it.updated_at), now + 5 * 60 * 1000);
     stmts.push(env.DB.prepare(
@@ -342,6 +345,7 @@ async function ensureSchema(env) {
     usage: [
       ['meeting_seconds', 'INTEGER NOT NULL DEFAULT 0'],
       ['meeting_requests', 'INTEGER NOT NULL DEFAULT 0'],
+      ['assistant_requests', 'INTEGER NOT NULL DEFAULT 0'],
     ],
   };
   for (const [table, cols] of Object.entries(columns)) {
@@ -377,6 +381,7 @@ const DEFAULT_WORD_LIMIT = 2000;
 const DEFAULT_CHAT_CAP = 300;     // cleanup/notes calls a day; stops use as a free chatbot
 const DEFAULT_MEETING_MINUTES = 120;  // recorded meeting audio a day (IST), per user
 const DEFAULT_MEETING_CAP = 150;      // meeting calls a day (audio parts + romanize + summary)
+const DEFAULT_ASSISTANT_CAP = 100;    // "Ask WhisperAsh" answers a day (chat over notes, web search)
 async function getConfig(env) {
   const { results } = await env.DB.prepare('SELECT key, value FROM config').all();
   return Object.fromEntries(results.map((r) => [r.key, r.value]));
@@ -396,8 +401,10 @@ async function planFor(env, user, now, config) {
   // Meetings: minutes of audio per IST day, separate from dictation words.
   const meetingLimitMin = user.meeting_limit_min ?? intOr(cfg.default_meeting_minutes, DEFAULT_MEETING_MINUTES);
   const mt = await env.DB.prepare(
-    'SELECT meeting_seconds, meeting_requests FROM usage WHERE user_id = ? AND day = ?'
+    'SELECT meeting_seconds, meeting_requests, assistant_requests FROM usage WHERE user_id = ? AND day = ?'
   ).bind(user.id, istDay(now)).first();
+  const assistantLimit = intOr(cfg.assistant_daily_cap, DEFAULT_ASSISTANT_CAP);
+  const assistantUsed = mt?.assistant_requests || 0;
   const meetingSeconds = mt?.meeting_seconds || 0;
   const meetingUsedMin = Math.ceil(meetingSeconds / 60);
   return {
@@ -407,19 +414,21 @@ async function planFor(env, user, now, config) {
     meetingLimitMin, meetingUsedMin, meetingLeftMin: Math.max(0, meetingLimitMin - meetingUsedMin),
     meetingSeconds, meetingRequests: mt?.meeting_requests || 0,
     meetingResetsAt: periodRange('day', now).resetsAt,
+    assistantLimit, assistantUsed, assistantLeft: Math.max(0, assistantLimit - assistantUsed),
   };
 }
 
-async function recordUsage(env, userId, now, { words = 0, stt = 0, chat = 0, meetingSeconds = 0, meeting = 0 }) {
+async function recordUsage(env, userId, now, { words = 0, stt = 0, chat = 0, meetingSeconds = 0, meeting = 0, assistant = 0 }) {
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO usage (user_id, day, words, stt_requests, chat_requests, meeting_seconds, meeting_requests)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO usage (user_id, day, words, stt_requests, chat_requests, meeting_seconds, meeting_requests, assistant_requests)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, day) DO UPDATE SET words = words + excluded.words,
          stt_requests = stt_requests + excluded.stt_requests, chat_requests = chat_requests + excluded.chat_requests,
          meeting_seconds = meeting_seconds + excluded.meeting_seconds,
-         meeting_requests = meeting_requests + excluded.meeting_requests`
-    ).bind(userId, istDay(now), words, stt, chat, Math.max(0, Math.round(meetingSeconds)), meeting),
+         meeting_requests = meeting_requests + excluded.meeting_requests,
+         assistant_requests = assistant_requests + excluded.assistant_requests`
+    ).bind(userId, istDay(now), words, stt, chat, Math.max(0, Math.round(meetingSeconds)), meeting, assistant),
     env.DB.prepare('UPDATE users SET last_active = ? WHERE id = ?').bind(Date.now(), userId),
   ]);
 }
@@ -460,6 +469,11 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const MAX_CHAT_TOKENS = 4096;
 // Meeting recorder: Gemini generateContent (audio parts + text), Deepgram batch, Groq Whisper.
 const GEMINI_MEETING_MODELS = new Set(['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash']);
+// "Ask WhisperAsh": text chat over the user's notes, optionally grounded with Google Search.
+const GEMINI_ASSISTANT_MODELS = new Set(['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash']);
+const MAX_ASSISTANT_BODY = 1024 * 1024;         // question + retrieved notes + recent turns
+const MAX_ASSISTANT_TOKENS = 8192;
+const ASSISTANT_TOOLS = new Set(['google_search', 'googleSearch']);
 const MAX_GEMINI_BODY = 20 * 1024 * 1024;     // Gemini's inline request limit
 const MAX_DEEPGRAM_BYTES = 60 * 1024 * 1024;
 const DEEPGRAM_PARAMS = new Set(['model', 'language', 'diarize', 'utterances', 'smart_format', 'punctuate', 'paragraphs']);
@@ -470,7 +484,7 @@ function cors(request) {
     'access-control-allow-origin': '*',
     'access-control-allow-methods': 'POST, OPTIONS',
     'access-control-allow-headers': request.headers.get('access-control-request-headers') || 'authorization, content-type',
-    'access-control-expose-headers': 'x-whisperash-words-left, x-whisperash-limit, x-whisperash-resets-at, x-whisperash-meeting-left-min',
+    'access-control-expose-headers': 'x-whisperash-words-left, x-whisperash-limit, x-whisperash-resets-at, x-whisperash-meeting-left-min, x-whisperash-assistant-left',
     'access-control-max-age': '86400',
   };
 }
@@ -489,8 +503,9 @@ async function gateway(request, env, path) {
   };
   let kind = routes[path];
   let geminiModel = null;
-  const gm = /^\/gemini\/v1beta\/models\/([a-z0-9.-]+):generateContent$/.exec(path);
-  if (gm) { kind = 'gemini_gc'; geminiModel = gm[1]; }
+  let stream = false;
+  const gm = /^\/gemini\/v1beta\/models\/([a-z0-9.-]+):(generateContent|streamGenerateContent)$/.exec(path);
+  if (gm) { kind = 'gemini_gc'; geminiModel = gm[1]; stream = gm[2] === 'streamGenerateContent'; }
   if (path === '/deepgram/v1/listen') kind = 'deepgram';
   if (request.method !== 'POST' || !kind) return oaiError(request, 404, 'not_found', 'Unknown WhisperAsh endpoint.');
   let session;
@@ -508,7 +523,10 @@ async function gateway(request, env, path) {
   // are used only by the meeting recorder; Groq calls say so with a header.
   // A History "re-transcribe" sends generateContent with purpose "dictation": counted as words instead.
   const purpose = request.headers.get('x-whisperash-purpose');
-  const meeting = kind === 'deepgram' || purpose === 'meeting' || (kind === 'gemini_gc' && purpose !== 'dictation');
+  // The assistant (chat over notes, web search) is Gemini text only, with its own daily cap.
+  const assistant = kind === 'gemini_gc' && purpose === 'assistant';
+  if (stream && !assistant) return oaiError(request, 404, 'not_found', 'Unknown WhisperAsh endpoint.');
+  const meeting = !assistant && (kind === 'deepgram' || purpose === 'meeting' || (kind === 'gemini_gc' && purpose !== 'dictation'));
   const cfg = await getConfig(env);
   const provider = kind.startsWith('gemini') ? 'gemini' : kind === 'deepgram' ? 'deepgram' : 'groq';
   const { key, own } = await keyFor(env, user.id, provider, cfg);
@@ -518,8 +536,15 @@ async function gateway(request, env, path) {
   const limitHeaders = {
     'x-whisperash-words-left': String(plan.left), 'x-whisperash-limit': String(plan.limit),
     'x-whisperash-resets-at': String(plan.resetsAt), 'x-whisperash-meeting-left-min': String(plan.meetingLeftMin),
+    'x-whisperash-assistant-left': String(plan.assistantLeft),
   };
-  if (!own && meeting) {
+  if (assistant) {
+    if (!own && plan.assistantUsed >= plan.assistantLimit) {
+      return oaiError(request, 429, 'assistant_limit',
+        `You've asked WhisperAsh ${plan.assistantLimit} questions today. It resets at midnight (India time).`,
+        { limit: plan.assistantLimit, used: plan.assistantUsed, resetsAt: plan.meetingResetsAt });
+    }
+  } else if (!own && meeting) {
     const cap = intOr(cfg.meeting_daily_cap, DEFAULT_MEETING_CAP);
     if (plan.meetingSeconds >= plan.meetingLimitMin * 60 || plan.meetingRequests >= cap) {
       return oaiError(request, 429, 'meeting_limit',
@@ -534,6 +559,7 @@ async function gateway(request, env, path) {
   }
 
   const ctx = { request, env, user, key, own, cfg, now, limitHeaders, meeting };
+  if (assistant) return gatewayAssistant(ctx, geminiModel, stream);
   if (kind === 'chat') return gatewayChat(ctx);
   if (kind === 'stt') return gatewayStt(ctx);
   if (kind === 'gemini_gc') return gatewayGeminiGenerate(ctx, geminiModel);
@@ -681,6 +707,59 @@ async function gatewayGeminiGenerate(ctx, model) {
   return okJson(ctx, text);
 }
 
+// "Ask WhisperAsh": the question with the user's own notes as context, optionally grounded with
+// Google Search. Text only: the body is checked (no audio or files, only the search tool, output
+// cap) and one answer counts one assistant request. Streamed answers (alt=sse) pass straight through.
+function assistantBody(body) {
+  if (!body || typeof body !== 'object' || !Array.isArray(body.contents) || !body.contents.length) return null;
+  for (const c of body.contents) {
+    if (!c || !Array.isArray(c.parts)) return null;
+    for (const p of c.parts) {
+      if (!p || typeof p !== 'object' || Object.keys(p).some((k) => k !== 'text' && k !== 'thought' && k !== 'thoughtSignature')) return null;
+    }
+  }
+  if (body.tools !== undefined) {
+    if (!Array.isArray(body.tools) || body.tools.length > 1) return null;
+    for (const t of body.tools) {
+      const names = Object.keys(t || {});
+      if (names.length !== 1 || !ASSISTANT_TOOLS.has(names[0])) return null;
+    }
+  }
+  if (body.cachedContent !== undefined) return null;
+  const gc = body.generationConfig && typeof body.generationConfig === 'object' ? body.generationConfig : {};
+  gc.maxOutputTokens = Math.min(intOr(gc.maxOutputTokens, MAX_ASSISTANT_TOKENS) || MAX_ASSISTANT_TOKENS, MAX_ASSISTANT_TOKENS);
+  body.generationConfig = gc;
+  return body;
+}
+
+async function gatewayAssistant(ctx, model, stream) {
+  const { request, env, user, key, now, limitHeaders } = ctx;
+  if (!GEMINI_ASSISTANT_MODELS.has(model)) return oaiError(request, 400, 'model_not_allowed', 'This model is not available through WhisperAsh.');
+  const tooLarge = () => oaiError(request, 413, 'too_large', 'Too much context for one question. Turn off some sources or pick fewer items.');
+  if (Number(request.headers.get('content-length') || 0) > MAX_ASSISTANT_BODY) return tooLarge();
+  const text = await request.text();
+  if (text.length > MAX_ASSISTANT_BODY) return tooLarge();
+  let body = null;
+  try { body = assistantBody(JSON.parse(text)); } catch { body = null; }
+  if (!body) return oaiError(request, 400, 'invalid_request', 'This request is not available through WhisperAsh.');
+  const base = env.GEMINI_UPSTREAM || 'https://generativelanguage.googleapis.com';
+  const url = `${base}/v1beta/models/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return upstreamFailure(request, res.status, await res.text(), 'Gemini');
+  await recordUsage(env, user.id, now, { assistant: 1 });
+  return new Response(res.body, {
+    status: 200,
+    headers: {
+      'content-type': res.headers.get('content-type') || (stream ? 'text/event-stream' : 'application/json'),
+      'cache-control': 'no-store', ...limitHeaders, ...cors(request),
+    },
+  });
+}
+
 // Meeting recorder: Deepgram batch transcription. Audio streamed through; only known options pass.
 async function gatewayDeepgram(ctx) {
   const { request, env, user, key, now } = ctx;
@@ -776,13 +855,14 @@ async function adminApi(request, env, session, path) {
     const since = istDay(now - 29 * 864e5);
     const daily = (await env.DB.prepare(
       `SELECT day, SUM(words) AS words, SUM(stt_requests) AS stt, SUM(chat_requests) AS chat,
-         SUM(meeting_seconds) AS meeting_seconds,
-         COUNT(DISTINCT CASE WHEN words > 0 OR chat_requests > 0 OR meeting_seconds > 0 THEN user_id END) AS users
+         SUM(meeting_seconds) AS meeting_seconds, SUM(assistant_requests) AS assistant,
+         COUNT(DISTINCT CASE WHEN words > 0 OR chat_requests > 0 OR meeting_seconds > 0 OR assistant_requests > 0 THEN user_id END) AS users
        FROM usage WHERE day >= ? GROUP BY day ORDER BY day`
     ).bind(since).all()).results;
     const todayRow = daily.find((d) => d.day === today) || { stt: 0, chat: 0 };
     totals.sttToday = todayRow.stt || 0;
     totals.chatToday = todayRow.chat || 0;
+    totals.assistantToday = todayRow.assistant || 0;
     totals.meetingMinutesToday = Math.round(totals.meetingMinutesToday);
     return json({
       users: results.map((u) => ({
@@ -794,6 +874,7 @@ async function adminApi(request, env, session, path) {
         default_limit: intOr(cfg.default_limit, DEFAULT_WORD_LIMIT), chat_daily_cap: intOr(cfg.chat_daily_cap, DEFAULT_CHAT_CAP),
         default_meeting_minutes: intOr(cfg.default_meeting_minutes, DEFAULT_MEETING_MINUTES),
         meeting_daily_cap: intOr(cfg.meeting_daily_cap, DEFAULT_MEETING_CAP),
+        assistant_daily_cap: intOr(cfg.assistant_daily_cap, DEFAULT_ASSISTANT_CAP),
       },
       keys,
       today,
@@ -811,7 +892,7 @@ async function adminApi(request, env, session, path) {
   if (m === 'PUT' && path === '/admin/api/config') {
     const body = await readJson(request);
     const stmts = [];
-    for (const k of ['default_limit', 'chat_daily_cap', 'default_meeting_minutes', 'meeting_daily_cap']) {
+    for (const k of ['default_limit', 'chat_daily_cap', 'default_meeting_minutes', 'meeting_daily_cap', 'assistant_daily_cap']) {
       if (body[k] === undefined) continue;
       const n = Number(body[k]);
       if (!Number.isInteger(n) || n < 0 || n > 10_000_000) throw new HttpError(400, `invalid_${k}`);

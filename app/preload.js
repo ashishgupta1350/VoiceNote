@@ -1683,6 +1683,26 @@ contextBridge.exposeInMainWorld("whisperash", {
   notesList: () => ipcRenderer.invoke("whisperash-notes-list"),
   notesSave: (payload) => ipcRenderer.invoke("whisperash-notes-save", payload),
   notesDelete: (payload) => ipcRenderer.invoke("whisperash-notes-delete", payload),
+  notesTitle: (text) => ipcRenderer.invoke("whisperash-notes-title", { text }),
+  chatsList: () => ipcRenderer.invoke("whisperash-chats-list"),
+  chatGet: (id) => ipcRenderer.invoke("whisperash-chat-get", { id }),
+  chatCreate: (context) => ipcRenderer.invoke("whisperash-chat-create", { context }),
+  chatRename: (id, title) => ipcRenderer.invoke("whisperash-chat-rename", { id, title }),
+  chatSetContext: (id, context) => ipcRenderer.invoke("whisperash-chat-context", { id, context }),
+  chatDelete: (id) => ipcRenderer.invoke("whisperash-chat-delete", { id }),
+  chatAsk: (id, text) => ipcRenderer.invoke("whisperash-chat-ask", { id, text }),
+  chatStop: (id) => ipcRenderer.invoke("whisperash-chat-stop", { id }),
+  chatItems: () => ipcRenderer.invoke("whisperash-chat-items"),
+  onChatStream: (cb) => {
+    const listener = (_e, payload) => cb(payload);
+    ipcRenderer.on("whisperash-chat-stream", listener);
+    return () => ipcRenderer.removeListener("whisperash-chat-stream", listener);
+  },
+  onChatsChanged: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on("whisperash-chats-changed", listener);
+    return () => ipcRenderer.removeListener("whisperash-chats-changed", listener);
+  },
   onNotesChanged: (cb) => {
     const listener = () => cb();
     ipcRenderer.on("whisperash-notes-changed", listener);

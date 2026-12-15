@@ -45,6 +45,7 @@ object Ic {
     val back = icon("back", "m15 18-6-6 6-6")
     val chev = icon("chev", "m9 18 6-6-6-6")
     val plus = icon("plus", "M5 12h14M12 5v14")
+    val send = icon("send", "m5 12 7-7 7 7", "M12 19V5")
     val search = icon("search", circle(11f, 11f, 8f), "m21 21-4.3-4.3")
     val pen = icon("pen", "M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5zM15 5l4 4")
     val trash = icon("trash", "M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2")

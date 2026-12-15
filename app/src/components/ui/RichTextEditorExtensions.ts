@@ -11,7 +11,10 @@ import { HorizontalRuleOutsideTables, markdownTableExtensions } from "./RichText
  * handling and clipboard serializer must win over StarterKit's and
  * tiptap-markdown's.
  */
-export function createRichTextExtensions(placeholder: string) {
+export function createRichTextExtensions(
+  placeholder: string,
+  options: { lineBreaks?: boolean } = {}
+) {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
@@ -28,6 +31,9 @@ export function createRichTextExtensions(placeholder: string) {
     }),
     Markdown.configure({
       html: false,
+      // WhisperAsh notes keep one line per line (Android writes them that way):
+      // a single newline loads as a line break instead of joining the lines.
+      breaks: options.lineBreaks === true,
       transformPastedText: true,
       transformCopiedText: true,
     }),

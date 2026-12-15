@@ -135,6 +135,7 @@ const InsightsView = React.lazy(() => import("./InsightsView"));
 const DictionaryView = React.lazy(() => import("./DictionaryView"));
 const WhisperAshMeetings = React.lazy(() => import("./WhisperAshMeetings"));
 const WhisperAshNotes = React.lazy(() => import("./WhisperAshNotes"));
+const WhisperAshAssistant = React.lazy(() => import("./WhisperAshAssistant"));
 const UploadAudioView = React.lazy(() => import("./notes/UploadAudioView"));
 const IntegrationsView = React.lazy(() => import("./IntegrationsView"));
 const ChatView = React.lazy(() => import("./chat/ChatView"));
@@ -1553,6 +1554,9 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
               )}
               {activeView === "whisperash-notes" && (
                 <Suspense fallback={null}><WhisperAshNotes /></Suspense>
+              )}
+              {activeView === "whisperash-ask" && (
+                <Suspense fallback={null}><WhisperAshAssistant /></Suspense>
               )}
               {(activeView === "meetings" || activeView === "diaries") && (
                 <Suspense fallback={null}>

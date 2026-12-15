@@ -100,6 +100,7 @@
         <label>Cleanup calls per day (each user) <input id="chatCap" type="number" min="0" step="10"></label>
         <label>Meeting minutes per day (each user) <input id="meetMin" type="number" min="0" step="10"></label>
         <label>Meeting calls per day (each user) <input id="meetCap" type="number" min="0" step="10"></label>
+        <label>Ask WhisperAsh answers per day (each user) <input id="askCap" type="number" min="0" step="10"></label>
         <button id="saveDefaults" class="primary">Save</button>
       </div>
       <div class="muted" style="margin-top:8px">A user's own limit, if set, overrides the default. Meeting minutes are counted separately from dictation words. Limits reset at midnight India time (weekly limits on Monday).</div>
@@ -326,7 +327,8 @@
   $('saveDefaults').onclick = async () => {
     try {
       await api('/admin/api/config', 'PUT', { default_limit: Number($('defLimit').value), chat_daily_cap: Number($('chatCap').value),
-        default_meeting_minutes: Number($('meetMin').value), meeting_daily_cap: Number($('meetCap').value) });
+        default_meeting_minutes: Number($('meetMin').value), meeting_daily_cap: Number($('meetCap').value),
+        assistant_daily_cap: Number($('askCap').value) });
       say('Defaults saved.', 'ok'); await load();
     } catch (e) { say(e.message, 'err'); }
   };
@@ -427,6 +429,7 @@
     $('who').textContent = 'Today (India): ' + data.today;
     $('defLimit').value = data.config.default_limit; $('chatCap').value = data.config.chat_daily_cap;
     $('meetMin').value = data.config.default_meeting_minutes; $('meetCap').value = data.config.meeting_daily_cap;
+    $('askCap').value = data.config.assistant_daily_cap ?? 100;
     renderOverview(); renderResets(); renderKeys(); renderUsers(); say('');
   }
 

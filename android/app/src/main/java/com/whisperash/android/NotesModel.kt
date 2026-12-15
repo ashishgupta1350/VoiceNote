@@ -201,11 +201,15 @@ object RecordingStore {
     }
 }
 
-/** The editor's formatting bar on plain-text notes: line kinds ("- [ ] ", "- ", "1. ") and **bold**. */
+/**
+ * The editor's formatting on plain-text notes: line kinds ("- [ ] ", "- ", "1. ", "> "), headings ("# "),
+ * **bold** and *italic*, and the Markdown shortcuts typed at the start of a line.
+ */
 object NoteFormat {
     enum class Kind { Check, Bullet, Number }
 
-    private val PREFIX = Regex("""^(\s*)(- \[[ xX]] |[-*•] |\d{1,3}[.)] )""")
+    private val PREFIX = Regex("""^(\s*)(- \[[ xX]] |[-*•] |\d{1,3}[.)] |> )""")
+    private val BLOCK_PREFIX = Regex("""^(#{1,3} |> )""")
 
     data class Edit(val text: String, val selStart: Int, val selEnd: Int)
 
@@ -255,6 +259,63 @@ object NoteFormat {
             return Edit(text.removeRange(e, e + 2).removeRange(s - 2, s), s - 2, e - 2)
         }
         return Edit(text.substring(0, s) + "**" + text.substring(s, e) + "**" + text.substring(e), s + 2, e + 2)
+    }
+
+    /** Wraps the selection in * for italic (or unwraps it), like [toggleBold]. */
+    fun toggleItalic(text: String, selStart: Int, selEnd: Int): Edit {
+        val s = minOf(selStart, selEnd); val e = maxOf(selStart, selEnd)
+        val wrapped = s >= 1 && e + 1 <= text.length && text[s - 1] == '*' && text[e] == '*' &&
+            !(s >= 2 && text[s - 2] == '*' && e + 2 <= text.length && text[e + 1] == '*')
+        if (wrapped) return Edit(text.removeRange(e, e + 1).removeRange(s - 1, s), s - 1, e - 1)
+        return Edit(text.substring(0, s) + "*" + text.substring(s, e) + "*" + text.substring(e), s + 1, e + 1)
+    }
+
+    /**
+     * Makes the selected lines headings ("# ", "## ") or quotes ("> "); when they all already are, plain lines.
+     * A line's other heading or quote marker is replaced.
+     */
+    fun toggleBlock(text: String, selStart: Int, selEnd: Int, marker: String): Edit {
+        val lines = text.split("\n").toMutableList()
+        fun lineAt(off: Int): Int {
+            var pos = 0
+            for (i in lines.indices) { if (off <= pos + lines[i].length) return i; pos += lines[i].length + 1 }
+            return lines.size - 1
+        }
+        val a = lineAt(minOf(selStart, selEnd)); val b = lineAt(maxOf(selStart, selEnd))
+        val allAre = (a..b).all { lines[it].startsWith(marker) }
+        var delta = 0; var deltaFirst = 0
+        for (i in a..b) {
+            val rest = lines[i].replaceFirst(BLOCK_PREFIX, "")
+            val new = if (allAre) rest else marker + rest
+            val d = new.length - lines[i].length
+            if (i == a) deltaFirst = d
+            delta += d
+            lines[i] = new
+        }
+        val out = lines.joinToString("\n")
+        val s = (minOf(selStart, selEnd) + deltaFirst).coerceIn(0, out.length)
+        val e = (maxOf(selStart, selEnd) + delta).coerceIn(s, out.length)
+        return Edit(out, s, e)
+    }
+
+    /**
+     * Markdown shortcuts typed at the start of a line, run after a space is typed:
+     * "* " becomes "- ", "[] " or "[ ] " (also after "- ") becomes a checkbox "- [ ] ".
+     * "- ", "1. ", "# ", "> " and "---" are already the stored format and stay as typed.
+     */
+    fun shortcut(old: String, new: String, cursor: Int): Edit? {
+        if (new.length != old.length + 1 || cursor <= 0 || cursor > new.length || new[cursor - 1] != ' ') return null
+        val lineStart = new.lastIndexOf('\n', cursor - 1) + 1
+        val typed = new.substring(lineStart, cursor)
+        val indent = typed.takeWhile { it == ' ' || it == '\t' }
+        val marker = when (typed.substring(indent.length)) {
+            "* " -> "- "
+            "[] ", "[ ] ", "- [] " -> "- [ ] "
+            else -> return null
+        }
+        val out = new.substring(0, lineStart) + indent + marker + new.substring(cursor)
+        val at = lineStart + indent.length + marker.length
+        return Edit(out, at, at)
     }
 
     /** Enter on a list line continues the list; Enter on an empty list line ends it (as in Samsung Notes). */

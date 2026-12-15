@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
                 when (current) {
                     TAB_HOME -> HomeTab(t + dataVersion,
                         onNotes = { kind -> notesStart = kind; tab = TAB_NOTES },
+                        onAsk = { tab = TAB_ASK },
                         onMeeting = { record -> meetingStart = record; tab = TAB_MEETINGS },
                         openSettings = { openSettings(it) })
                     TAB_NOTES -> NotesTab(app, dataVersion, hasMic = { hasMic() }, askMic = { askMic() },
@@ -277,6 +278,7 @@ class MainActivity : ComponentActivity() {
                         askNotificationsOnce = { askNotificationsOnce() },
                         autoRecord = meetingStart, onAutoRecordHandled = { meetingStart = false },
                         onOpenOtherRecorder = { tab = TAB_DIARIES })
+                    TAB_ASK -> AskTab(app, dataVersion)
                     TAB_DIARIES -> MeetingsTab(app, dataVersion, hasMic = { hasMic() }, askMic = { askMic() },
                         askNotificationsOnce = { askNotificationsOnce() }, kind = RecordingKind.DIARY,
                         onOpenOtherRecorder = { tab = TAB_MEETINGS })
@@ -300,7 +302,7 @@ class MainActivity : ComponentActivity() {
 
     // ---------- Home ----------
     @Composable
-    private fun HomeTab(version: Int, onNotes: (String) -> Unit, onMeeting: (Boolean) -> Unit, openSettings: (String?) -> Unit) {
+    private fun HomeTab(version: Int, onNotes: (String) -> Unit, onAsk: () -> Unit, onMeeting: (Boolean) -> Unit, openSettings: (String?) -> Unit) {
         var dismissed by remember { mutableStateOf(app.settings.setupDismissed) }
         val steps = setupSteps(openSettings)
         val doneCount = steps.count { it.done }
@@ -350,6 +352,19 @@ class MainActivity : ComponentActivity() {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Btn("Speak a note", { onNotes("speak") }, Modifier.weight(1f), BtnKind.Primary, Ic.mic)
                     Btn("Type", { onNotes("type") }, kind = BtnKind.Glass, icon = Ic.pen)
+                }
+            }
+
+            // Ask WhisperAsh: a chat over notes, diaries and meetings (teal: the AI's work).
+            GlassCard(fill = G.TintTeal, onClick = onAsk) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconSquare(Ic.spark, Tone.Ai, 44.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Ask WhisperAsh", style = G.SectionTitle.copy(fontSize = 17.sp))
+                        Meta("Chat with your notes, diaries and meetings; web search when you want it")
+                    }
+                    Icon(Ic.chev, null, Modifier.size(18.dp), tint = G.Ink3)
                 }
             }
 
@@ -858,6 +873,7 @@ class MainActivity : ComponentActivity() {
         const val TAB_MEETINGS = 2
         const val TAB_DIARIES = 3
         const val TAB_SETTINGS = 4
+        const val TAB_ASK = 5
         const val SUB_ACCOUNT = "account"
         const val SUB_WORDS = "words"
         const val SUB_HISTORY = "history"
