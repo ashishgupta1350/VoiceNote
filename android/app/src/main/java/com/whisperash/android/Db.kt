@@ -92,10 +92,14 @@ data class Meeting(
     val prevEngine: String? = null,
     val kind: RecordingKind = RecordingKind.MEETING,
     val diaryOwner: String = "",
+    /** Meeting notes v2: the detailed key points (Markdown); "" for older meetings and diaries. [summary] is then the v2 summary. */
+    val keyPoints: String = "",
+    /** Key points before "Re-transcribe (better model)", for Undo. This phone only. */
+    val prevKeyPoints: String? = null,
 )
 
 /** Local store. Every syncable row has updated_at (ms) + dirty + deleted, last write wins. */
-class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7) {
+class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -122,6 +126,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
         upgradeTo5(db)
         upgradeTo6(db)
         upgradeTo7(db)
+        upgradeTo8(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -131,6 +136,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
         if (oldVersion < 5) upgradeTo5(db)
         if (oldVersion < 6) upgradeTo6(db)
         if (oldVersion < 7) upgradeTo7(db)
+        if (oldVersion < 8) upgradeTo8(db)
     }
 
     /** v7, additive only: saved "Ask WhisperAsh" chats (the whole chat as JSON, synced as kind "chats"). */
@@ -249,6 +255,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
         addColumn(db, "meetings", "prev_summary", "TEXT")
         addColumn(db, "meetings", "prev_transcript", "TEXT")
         addColumn(db, "meetings", "prev_engine", "TEXT")
+    }
+
+    /** v8, additive only: meeting notes v2 key points (synced), and the ones "Re-transcribe (better model)" replaced. */
+    private fun upgradeTo8(db: SQLiteDatabase) {
+        addColumn(db, "meetings", "key_points", "TEXT NOT NULL DEFAULT ''")
+        addColumn(db, "meetings", "prev_key_points", "TEXT")
     }
 
     private fun addColumn(db: SQLiteDatabase, table: String, column: String, type: String) {
@@ -507,6 +519,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
         prevEngine = c.getColumnIndex("prev_engine").takeIf { it >= 0 }?.let { c.getString(it) },
         kind = RecordingKind.fromWire(c.getString(c.getColumnIndexOrThrow("entry_kind"))),
         diaryOwner = c.getString(c.getColumnIndexOrThrow("diary_owner")),
+        keyPoints = c.getColumnIndex("key_points").takeIf { it >= 0 }?.let { c.getString(it) } ?: "",
+        prevKeyPoints = c.getColumnIndex("prev_key_points").takeIf { it >= 0 }?.let { c.getString(it) },
     )
 
     /** Inserts or updates a meeting. Only finished (done / failed) meetings are marked for upload. */
@@ -523,6 +537,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
             put("prev_title", saved.prevTitle); put("prev_summary", saved.prevSummary)
             put("prev_transcript", saved.prevTranscript); put("prev_engine", saved.prevEngine)
             put("diary_owner", saved.diaryOwner); put("entry_kind", saved.kind.wireName)
+            put("key_points", saved.keyPoints); put("prev_key_points", saved.prevKeyPoints)
         }, SQLiteDatabase.CONFLICT_REPLACE)
         saved
     }
@@ -530,19 +545,19 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
     /** Delete = tombstone (the existing sync mechanism); the text goes right away. */
     fun deleteMeeting(id: String) {
         writableDatabase.execSQL(
-            "UPDATE meetings SET deleted = 1, dirty = 1, updated_at = MAX(?, updated_at + 1), audio_path = NULL, transcript = '', summary = '' WHERE id = ?",
+            "UPDATE meetings SET deleted = 1, dirty = 1, updated_at = MAX(?, updated_at + 1), audio_path = NULL, transcript = '', summary = '', key_points = '', prev_key_points = NULL WHERE id = ?",
             arrayOf<Any?>(System.currentTimeMillis(), id)
         )
     }
 
-    /** Undo "Re-transcribe (better model)": the previous title, summary, transcript and engine come back. */
+    /** Undo "Re-transcribe (better model)": the previous title, summary, key points, transcript and engine come back. */
     fun restoreMeeting(id: String): Meeting? {
         val m = meeting(id) ?: return null
         if (m.prevTranscript == null) return m
         return saveMeeting(m.copy(
             title = m.prevTitle ?: m.title, summary = m.prevSummary ?: "", transcript = m.prevTranscript,
-            engine = m.prevEngine ?: m.engine, error = null,
-            prevTitle = null, prevSummary = null, prevTranscript = null, prevEngine = null,
+            engine = m.prevEngine ?: m.engine, error = null, keyPoints = m.prevKeyPoints ?: "",
+            prevTitle = null, prevSummary = null, prevTranscript = null, prevEngine = null, prevKeyPoints = null,
         ))
     }
 
@@ -560,16 +575,19 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
     fun dirtyMeetings(limit: Int, kind: RecordingKind, diaryOwner: String): List<Outgoing> {
         val out = ArrayList<Outgoing>()
         readableDatabase.rawQuery(
-            """SELECT id, title, summary, transcript, engine, duration_ms, created_ms, status, updated_at, deleted FROM meetings
+            """SELECT id, title, summary, transcript, engine, duration_ms, created_ms, status, updated_at, deleted, key_points FROM meetings
                WHERE entry_kind = ? AND diary_owner = ? AND dirty = 1 AND (deleted = 1 OR status IN ('done', 'failed'))
                ORDER BY updated_at, id LIMIT ?""",
             arrayOf(kind.wireName, diaryOwner, limit.toString())
         ).use { c ->
             while (c.moveToNext()) {
                 val deleted = c.getInt(9) == 1
+                val keyPoints = c.getString(10) ?: ""
                 val data = if (deleted) JSONObject() else JSONObject().apply {
                     put("title", c.getString(1)); put("summary", c.getString(2))
-                    put("transcript", MeetingText.fitForSync(c.getString(3), c.getString(1) + c.getString(2)))
+                    // Meeting notes v2, as the desktop sends them; diaries have none.
+                    if (!kind.isDiary) put("keyPoints", keyPoints)
+                    put("transcript", MeetingText.fitForSync(c.getString(3), c.getString(1) + c.getString(2) + keyPoints))
                     put("engine", c.getString(4)); put("durationMs", c.getLong(5)); put("createdMs", c.getLong(6))
                     put("status", c.getString(7))
                 }
@@ -589,7 +607,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
         kind: RecordingKind = RecordingKind.MEETING, diaryOwner: String = ""): Boolean {
         val db = writableDatabase
         var audio: String? = null
-        db.rawQuery("SELECT updated_at, dirty, audio_path, status, deleted, entry_kind, diary_owner FROM meetings WHERE id = ?", arrayOf(id)).use { c ->
+        var localSummary: String? = null
+        var localKeyPoints = ""
+        db.rawQuery("SELECT updated_at, dirty, audio_path, status, deleted, entry_kind, diary_owner, summary, key_points FROM meetings WHERE id = ?", arrayOf(id)).use { c ->
             if (c.moveToFirst()) {
                 if (c.getString(5) != kind.wireName || c.getString(6) != diaryOwner) return false
                 val localTs = c.getLong(0)
@@ -599,11 +619,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
                 if (dirty && localTs > updatedAt) return false
                 if (!dirty && localTs >= updatedAt) return false
                 audio = c.getString(2)
+                localSummary = c.getString(7)
+                localKeyPoints = c.getString(8) ?: ""
             } else if (deleted) return false
         }
         if (deleted) {
             db.execSQL(
-                "UPDATE meetings SET deleted = 1, dirty = 0, updated_at = ?, audio_path = NULL, transcript = '', summary = '' WHERE id = ?",
+                "UPDATE meetings SET deleted = 1, dirty = 0, updated_at = ?, audio_path = NULL, transcript = '', summary = '', key_points = '', prev_key_points = NULL WHERE id = ?",
                 arrayOf<Any?>(updatedAt, id)
             )
             audio?.let { MeetingFiles.deleteFor(it) }
@@ -612,7 +634,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 7)
             db.insertWithOnConflict("meetings", null, ContentValues().apply {
                 put("id", id); put("title", data.optString("title", kind.defaultTitle(data.optLong("createdMs", updatedAt))))
                 put("entry_kind", kind.wireName); put("diary_owner", diaryOwner)
-                put("summary", data.optString("summary", ""))
+                val summary = data.optString("summary", "")
+                put("summary", summary)
+                // An older app sends no keyPoints: the local ones stay while the summary they go with is unchanged.
+                put("key_points", (data.opt("keyPoints") as? String) ?: if (summary == localSummary) localKeyPoints else "")
                 put("transcript", data.optString("transcript", "")); put("engine", data.optString("engine", ""))
                 put("duration_ms", data.optLong("durationMs", 0)); put("created_ms", data.optLong("createdMs", updatedAt))
                 put("updated_at", updatedAt); put("deleted", 0); put("dirty", 0)

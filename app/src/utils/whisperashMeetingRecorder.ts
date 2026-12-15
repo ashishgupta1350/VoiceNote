@@ -29,9 +29,13 @@ interface RecorderState {
   elapsedMs: number;
   level: number;
   error: string | null;
+  /** Diaries "Add more": the recording goes into this existing entry (same as id while recording). */
+  addingTo: string | null;
 }
 
-let recState: RecorderState = { phase: "idle", kind: "meetings", id: null, elapsedMs: 0, level: 0, error: null };
+let recState: RecorderState = {
+  phase: "idle", kind: "meetings", id: null, elapsedMs: 0, level: 0, error: null, addingTo: null,
+};
 const listeners = new Set<() => void>();
 function setRec(patch: Partial<RecorderState>) {
   const before = recState;
@@ -134,21 +138,26 @@ async function openMic(deviceId: string) {
   return navigator.mediaDevices.getUserMedia({ audio: base });
 }
 
-export async function startMeeting(deviceId: string, kind: WhisperAshRecordingKind = "meetings") {
+/**
+ * Starts a new recording, or with addTo (diaries only) records more into that finished entry:
+ * the entry's text is kept, and only the new audio is transcribed and added after it on Finish.
+ */
+export async function startMeeting(deviceId: string, kind: WhisperAshRecordingKind = "meetings", addTo?: string) {
   const bridge = window.whisperash;
   if (!bridge || recState.phase !== "idle") return;
-  setRec({ phase: "starting", kind, error: null, elapsedMs: 0, level: 0 });
+  const addingTo = kind === "diaries" && addTo ? addTo : null;
+  setRec({ phase: "starting", kind, error: null, elapsedMs: 0, level: 0, addingTo });
   try {
     stream = await openMic(deviceId);
   } catch (err) {
-    setRec({ phase: "idle", error: `Microphone not available: ${(err as Error).message}` });
+    setRec({ phase: "idle", addingTo: null, error: `Microphone not available: ${(err as Error).message}` });
     return;
   }
-  const res = await bridge.meetingStart(kind);
+  const res = addingTo ? await bridge.diaryAddStart(addingTo) : await bridge.meetingStart(kind);
   if (!res.ok) {
     stream.getTracks().forEach((t) => t.stop());
     stream = null;
-    setRec({ phase: "idle", error: res.error });
+    setRec({ phase: "idle", addingTo: null, error: res.error });
     return;
   }
   const id = res.result.id;
@@ -215,6 +224,7 @@ export async function stopMeeting() {
   setRec({
     phase: "idle",
     id: null,
+    addingTo: null,
     elapsedMs: 0,
     error: res && !res.ok ? res.error : null,
   });
@@ -226,8 +236,9 @@ export async function cancelMeeting() {
   cancelled = true;
   setRec({ phase: "stopping", level: 0 });
   await finishRecorders();
+  // For "Add more" main throws away only the new audio; the entry stays.
   if (id) await window.whisperash?.meetingCancel(id);
-  setRec({ phase: "idle", id: null, elapsedMs: 0, error: null });
+  setRec({ phase: "idle", id: null, addingTo: null, elapsedMs: 0, error: null });
 }
 
 let lastStopped: { id: string; kind: WhisperAshRecordingKind } | null = null;

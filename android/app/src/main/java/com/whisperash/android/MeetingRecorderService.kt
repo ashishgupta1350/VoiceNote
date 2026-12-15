@@ -199,6 +199,8 @@ data class MeetingLive(
     val elapsedMs: Long = 0,
     val level: Float = 0f,
     val paused: Boolean = false,
+    /** Diaries "Add more": the finished entry this recording is added to (then recordingId is that entry). */
+    val addingTo: String? = null,
     /** Meeting id → progress text, for meetings being transcribed (or waiting to be). */
     val working: Map<String, String> = emptyMap(),
     val message: String = "",
@@ -215,6 +217,9 @@ class MeetingRecorderService : Service() {
     private val jobLock = Mutex()
     @Volatile private var recorder: MeetingRecorder? = null
     private var meeting: Meeting? = null
+    /** Set while "Add more" records into a finished diary entry: its folder and the new segment's name. */
+    private var adding: AddRecording? = null
+    private class AddRecording(val dir: File, val name: String, val startedMs: Long)
     private var ticker: Job? = null
     private var wake: PowerManager.WakeLock? = null
     private var lastNotified = ""
@@ -235,17 +240,20 @@ class MeetingRecorderService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         val kind = RecordingKind.fromWire(intent?.getStringExtra(EXTRA_KIND))
-        if (action == ACTION_START && recorder == null) notificationKind = kind
-        if (action == ACTION_RETRY && recorder == null) {
+        val starts = action == ACTION_START || action == ACTION_ADD
+        if (starts && recorder == null) notificationKind = if (action == ACTION_ADD) RecordingKind.DIARY else kind
+        val queued = action == ACTION_RETRY || action == ACTION_REGENERATE
+        if (queued && recorder == null) {
             intent?.getStringExtra(EXTRA_ID)?.let { id -> app.db.meeting(id)?.kind }?.let { notificationKind = it }
         }
-        // START / RETRY come through startForegroundService: answer with startForeground right away.
-        if ((action == ACTION_START || action == ACTION_RETRY) && !goForeground(action == ACTION_START)) {
+        // START / ADD / RETRY / REGENERATE come through startForegroundService: answer with startForeground right away.
+        if ((starts || queued) && !goForeground(starts)) {
             if (recorder == null && live.value.working.isEmpty()) stopSelf()
             return START_NOT_STICKY
         }
         when (action) {
             ACTION_START -> startRecording(kind)
+            ACTION_ADD -> intent?.getStringExtra(EXTRA_ID)?.let { startAdding(it) }
             ACTION_PAUSE -> setPaused(true)
             ACTION_RESUME -> setPaused(false)
             ACTION_STOP -> stopRecording()
@@ -254,6 +262,7 @@ class MeetingRecorderService : Service() {
                 val id = intent?.getStringExtra(EXTRA_ID)
                 if (id != null) enqueue(id, intent?.getBooleanExtra(EXTRA_FRESH, false) == true, intent?.getBooleanExtra(EXTRA_BETTER, false) == true)
             }
+            ACTION_REGENERATE -> intent?.getStringExtra(EXTRA_ID)?.let { enqueueRegenerate(it) }
         }
         maybeStop()
         return START_NOT_STICKY
@@ -287,8 +296,40 @@ class MeetingRecorderService : Service() {
         meeting = app.db.saveMeeting(Meeting(id, kind.defaultTitle(now), "", "", "", 0, now, now,
             file.path, "recording", null, kind = kind, diaryOwner = owner))
         live.update { it.copy(recordingId = id, recordingKind = kind, recordingOwner = owner,
-            elapsedMs = 0, paused = false, message = "") }
+            elapsedMs = 0, paused = false, addingTo = null, message = "") }
         updateNotification()
+        startTicker()
+    }
+
+    /** Diaries "Add more": records a new segment into the finished entry's folder (add-N/audio.m4a). */
+    private fun startAdding(id: String) {
+        if (recorder != null) return
+        val m = app.db.meeting(id)?.takeIf { it.kind.isDiary && it.status == "done" && live.value.working[it.id] == null }
+        if (m == null) {
+            live.update { it.copy(message = "This diary entry can't be added to right now.") }
+            return
+        }
+        val dir = DiaryAdd.dirOf(filesDir, m)
+        val name = DiarySegments.nextName(DiarySegments.orBase(dir, m))
+        val folder = File(dir, name).apply { deleteRecursively(); mkdirs() }
+        val rec = MeetingRecorder(File(folder, "audio.m4a"))
+        try {
+            rec.start()
+        } catch (e: Exception) {
+            folder.deleteRecursively()
+            live.update { it.copy(message = e.message ?: "Microphone unavailable") }
+            return
+        }
+        recorder = rec
+        meeting = m
+        adding = AddRecording(dir, name, System.currentTimeMillis())
+        live.update { it.copy(recordingId = m.id, recordingKind = RecordingKind.DIARY, recordingOwner = m.diaryOwner,
+            elapsedMs = 0, paused = false, addingTo = m.id, message = "") }
+        updateNotification()
+        startTicker()
+    }
+
+    private fun startTicker() {
         ticker = scope.launch {
             while (isActive) {
                 val r = recorder ?: break
@@ -312,11 +353,13 @@ class MeetingRecorderService : Service() {
     private fun stopRecording() {
         val r = recorder ?: return
         val m = meeting ?: return
-        recorder = null; meeting = null
+        val add = adding
+        recorder = null; meeting = null; adding = null
         ticker?.cancel()
         // Into "working" first, so the meeting never looks abandoned on screen.
-        live.update { it.copy(recordingId = null, level = 0f, working = it.working + (m.id to "Saving the recording…")) }
+        live.update { it.copy(recordingId = null, addingTo = null, level = 0f, working = it.working + (m.id to "Saving the recording…")) }
         updateNotification()
+        if (add != null) { finishAdding(r, m, add); return }
         scope.launch {
             val ok = r.stop()
             val dir = File(m.audioPath!!).parentFile!!
@@ -338,15 +381,49 @@ class MeetingRecorderService : Service() {
         }
     }
 
+    /**
+     * "Add more" stopped: the new segment is listed after the entry's others, starting where the
+     * entry ends, and only it is transcribed. Nothing recorded leaves the entry as it was.
+     */
+    private fun finishAdding(r: MeetingRecorder, m: Meeting, add: AddRecording) {
+        scope.launch {
+            val ok = r.stop()
+            val folder = File(add.dir, add.name)
+            val cur = app.db.meeting(m.id)
+            if (!ok || cur == null) {
+                folder.deleteRecursively()
+                live.update { it.copy(working = it.working - m.id,
+                    message = if (cur == null) "" else "Nothing was recorded, so the entry is unchanged.") }
+                app.sync.dataVersion.value++
+                launch(Dispatchers.Main) { maybeStop() }
+                return@launch
+            }
+            val (rms, speech) = r.energy()
+            MeetingFiles.writeEnergy(folder, rms, speech)
+            DiarySegments.write(add.dir, DiarySegments.orBase(add.dir, cur) +
+                DiarySegment(add.name, cur.durationMs, r.recordedMs, add.startedMs, done = false))
+            // Undo of an earlier re-transcribe would drop what is added now.
+            app.db.saveMeeting(cur.copy(status = "transcribing", error = null,
+                audioPath = cur.audioPath ?: File(add.dir, "audio.m4a").path,
+                prevTitle = null, prevSummary = null, prevTranscript = null, prevEngine = null))
+            if (r.capReached) live.update { it.copy(message = "Stopped at the 3-hour limit.") }
+            else r.failure?.let { f -> live.update { it.copy(message = "Recording stopped: $f") } }
+            app.sync.dataVersion.value++
+            launch(Dispatchers.Main) { goForeground(false); enqueue(m.id, fresh = false) }
+        }
+    }
+
     private fun cancelRecording() {
         val r = recorder ?: return
         val m = meeting
-        recorder = null; meeting = null
+        val add = adding
+        recorder = null; meeting = null; adding = null
         ticker?.cancel()
-        live.update { it.copy(recordingId = null, level = 0f) }
+        live.update { it.copy(recordingId = null, addingTo = null, level = 0f) }
         // Done here, not in the background: the service may stop right after, and the mic must be off.
         r.cancel()
-        m?.let { app.db.dropMeeting(it.id); MeetingFiles.dir(filesDir, it.id).deleteRecursively() }
+        if (add != null) File(add.dir, add.name).deleteRecursively() // "Add more": the entry stays
+        else m?.let { app.db.dropMeeting(it.id); MeetingFiles.dir(filesDir, it.id).deleteRecursively() }
         app.sync.dataVersion.value++
     }
 
@@ -362,6 +439,30 @@ class MeetingRecorderService : Service() {
                 } catch (e: Exception) {
                     Log.w(MeetingChain.TAG, "meeting job failed: ${e.message}")
                     app.db.meeting(id)?.let { app.db.saveMeeting(it.copy(status = "failed", error = e.message ?: "Transcription failed")) }
+                }
+            }
+            live.update { it.copy(working = it.working - id) }
+            app.sync.dataVersion.value++
+            launch(Dispatchers.Main) { maybeStop() }
+        }
+    }
+
+    /**
+     * Diaries "Regenerate entry" and meetings "Regenerate key points": write the text again from the
+     * saved transcript, in the same queue as transcription. The old text stays if it fails.
+     */
+    private fun enqueueRegenerate(id: String) {
+        if (live.value.working.containsKey(id)) return
+        val diary = app.db.meeting(id)?.kind?.isDiary ?: return
+        setWorking(id, "Waiting…")
+        scope.launch {
+            jobLock.withLock {
+                try {
+                    if (diary) DiaryRegenerateJob(app).run(id) { setWorking(id, it) }
+                    else MeetingJob(app).regenerateNotes(id) { setWorking(id, it) }
+                } catch (e: Exception) {
+                    Log.w(MeetingChain.TAG, "regenerate failed: ${e.message}")
+                    app.db.meeting(id)?.let { app.db.saveMeeting(it.copy(error = "Could not write it again: ${e.message}")) }
                 }
             }
             live.update { it.copy(working = it.working - id) }
@@ -456,6 +557,10 @@ class MeetingRecorderService : Service() {
         const val ACTION_STOP = "com.whisperash.android.meeting.STOP"
         const val ACTION_CANCEL = "com.whisperash.android.meeting.CANCEL"
         const val ACTION_RETRY = "com.whisperash.android.meeting.RETRY"
+        /** Diaries "Add more": record into the finished entry [EXTRA_ID]. */
+        const val ACTION_ADD = "com.whisperash.android.meeting.ADD"
+        /** Diaries "Regenerate entry": write the entry again from its transcript. */
+        const val ACTION_REGENERATE = "com.whisperash.android.meeting.REGENERATE"
         const val EXTRA_ID = "id"
         private const val EXTRA_KIND = "kind"
         const val EXTRA_FRESH = "fresh"
@@ -472,7 +577,7 @@ class MeetingRecorderService : Service() {
             val i = Intent(context, MeetingRecorderService::class.java).setAction(action)
                 .putExtra(EXTRA_KIND, kind.wireName)
             if (id != null) i.putExtra(EXTRA_ID, id).putExtra(EXTRA_FRESH, fresh).putExtra(EXTRA_BETTER, better)
-            if (action == ACTION_START || action == ACTION_RETRY) ContextCompat.startForegroundService(context, i)
+            if (action == ACTION_START || action == ACTION_ADD || action == ACTION_RETRY || action == ACTION_REGENERATE) ContextCompat.startForegroundService(context, i)
             else context.startService(i)
         }
 

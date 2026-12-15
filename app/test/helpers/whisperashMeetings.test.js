@@ -17,8 +17,44 @@ const {
   transcribePart,
   summarize,
   splitByWords,
+  writeNotes,
+  parseMeetingNotes,
+  estimateTokens,
+  joinPartSummaries,
+  TokenPacer,
   PROMPTS,
 } = require("../../src/helpers/whisperashMeetings");
+
+// A well-formed notes answer (Key points + Summary).
+function notesAnswer(title = "Two part meeting") {
+  return [
+    `Title: ${title}`,
+    "",
+    "# Key points",
+    "## Delhi store rent [00:03]",
+    "- Speaker 1 said the rent is **Rs 2.4 lakh a month** from 1 March.",
+    "",
+    "# Summary",
+    "The team reviewed the Delhi store.",
+    "",
+    "## Decisions",
+    "- None recorded.",
+    "",
+    "## Action items",
+    "- [ ] **Ravi**: Send the lease to legal. (Due: Friday)",
+    "",
+    "## Open questions",
+    "- None recorded.",
+  ].join("\n");
+}
+const NOTES_SUMMARY = "The team reviewed the Delhi store.\n\n## Decisions\n- None recorded.\n\n## Action items\n- [ ] **Ravi**: Send the lease to legal. (Due: Friday)\n\n## Open questions\n- None recorded.";
+const NOTES_KEY_POINTS = "## 1. Delhi store rent [00:03]\n- Speaker 1 said the rent is **Rs 2.4 lakh a month** from 1 March.";
+
+// A clock that moves only when the code sleeps (for the Groq pacer).
+function fakeClock(sleeps = []) {
+  let t = 1_000_000;
+  return { now: () => t, sleep: async (ms) => { sleeps.push(ms); t += ms; }, sleeps };
+}
 
 const AUDIO = Buffer.from("fake-webm-audio");
 
@@ -235,22 +271,23 @@ test("account 429 meeting_limit on a ROMANIZE / SUMMARY text call stops without 
   assert.deepEqual(sleeps, []);
 });
 
-test("meeting audio uses 3.6 Flash with minimal thinking, while text calls use Flash-Lite", async () => {
+test("meeting audio and notes use 3.6 Flash with minimal thinking, while ROMANIZE uses Flash-Lite", async () => {
   const { fetchImpl, calls } = makeFetch({
     geminiAudio: () => jsonResponse(200, geminiAnswer("[00:00] Speaker 1: नमस्ते")),
-    geminiText: () => jsonResponse(200, geminiAnswer("Title: T\n[00:00] Speaker 1: namaste")),
+    geminiText: (url) =>
+      jsonResponse(200, geminiAnswer(url.includes("flash-lite") ? "[00:00] Speaker 1: namaste" : notesAnswer("T"))),
   });
   await transcribePart(ctx(fetchImpl), AUDIO, { n: 1, total: 1 }); // Devanagari -> ROMANIZE
   await summarize(ctx(fetchImpl), "[00:00] Speaker 1: namaste");
   assert.deepEqual(calls.map((c) => c.kind), ["geminiAudio", "geminiText", "geminiText"]);
-  assert.match(calls[0].url, /\/models\/gemini-3\.6-flash:generateContent$/);
-  assert.deepEqual(JSON.parse(calls[0].init.body).generationConfig.thinkingConfig, {
-    thinkingLevel: "minimal",
-    includeThoughts: false,
-  });
-  for (const c of calls.slice(1)) {
-    assert.match(c.url, /\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  for (const i of [0, 2]) {
+    assert.match(calls[i].url, /\/models\/gemini-3\.6-flash:generateContent$/);
+    assert.deepEqual(JSON.parse(calls[i].init.body).generationConfig.thinkingConfig, {
+      thinkingLevel: "minimal",
+      includeThoughts: false,
+    });
   }
+  assert.match(calls[1].url, /\/models\/gemini-3\.5-flash-lite:generateContent$/);
 });
 
 test("TRANSCRIBE prompt: the filler-sounds line, word for word", () => {
@@ -363,16 +400,28 @@ test("parseSummary: Title line becomes the title, the rest is kept as is", () =>
   assert.deepEqual(parseSummary("Summary:\nno title"), { title: "", summary: "Summary:\nno title" });
 });
 
-test("summarize: Gemini fails -> Groq chat; both fail -> empty (caller uses the default title)", async () => {
+test("notes: Gemini 3.6 Flash -> Flash-Lite -> Groq; all fail -> an error naming each engine", async () => {
+  const clock = fakeClock();
   const groqOnly = makeFetch({
-    geminiText: () => jsonResponse(503, {}),
-    groqChat: () => jsonResponse(200, { choices: [{ finish_reason: "stop", message: { content: "Title: Plan\nSummary:\nok" } }] }),
+    geminiText: () => jsonResponse(500, {}),
+    groqChat: () => jsonResponse(200, { choices: [{ finish_reason: "stop", message: { content: notesAnswer("Plan") } }] }),
   });
-  assert.deepEqual(await summarize(ctx(groqOnly.fetchImpl), "[00:00] x"), { title: "Plan", summary: "Summary:\nok" });
-  assert.equal(JSON.parse(groqOnly.calls[0].init.body).systemInstruction.parts[0].text, PROMPTS.SUMMARY_PROMPT);
+  const notes = await summarize({ ...ctx(groqOnly.fetchImpl), ...clock }, "[00:00] Speaker 1: x");
+  assert.deepEqual(notes, { title: "Plan", keyPoints: NOTES_KEY_POINTS, summary: NOTES_SUMMARY, provider: "groq" });
+  assert.deepEqual(groqOnly.calls.map((c) => c.kind), ["geminiText", "geminiText", "groqChat"]);
+  assert.match(groqOnly.calls[0].url, /gemini-3\.6-flash:/);
+  assert.match(groqOnly.calls[1].url, /gemini-3\.5-flash-lite:/);
+  const gemBody = JSON.parse(groqOnly.calls[0].init.body);
+  assert.equal(gemBody.systemInstruction.parts[0].text, PROMPTS.NOTES_PROMPT);
+  assert.equal(gemBody.generationConfig.maxOutputTokens, 32768);
+  const groqBody = JSON.parse(groqOnly.calls[2].init.body);
+  assert.equal(groqBody.messages[0].content, PROMPTS.NOTES_PROMPT);
+  assert.equal(groqBody.max_tokens, 4096);
+  assert.equal(groqBody.reasoning_effort, "low");
 
   const none = makeFetch({ geminiText: () => jsonResponse(500, {}), groqChat: () => jsonResponse(500, {}) });
-  assert.deepEqual(await summarize(ctx(none.fetchImpl), "[00:00] x"), { title: "", summary: "" });
+  await assert.rejects(summarize({ ...ctx(none.fetchImpl), ...clock }, "[00:00] x"), /Gemini \(gemini-3\.6-flash\).*Groq/);
+  await assert.rejects(writeNotes(ctx(makeFetch({}).fetchImpl, { keys: {}, account: null }), "[00:00] x"), /Sign in/);
 });
 
 // ---------- timing ----------
@@ -488,7 +537,7 @@ test("store: record two parts, transcribe with offsets, summary, audio kept, syn
       n += 1;
       return jsonResponse(200, geminiAnswer(n === 1 ? "[00:03] Speaker 1: pehla" : "[00:04] Speaker 1: doosra"));
     },
-    geminiText: () => jsonResponse(200, geminiAnswer("Title: Two part meeting\nSummary:\nShort.")),
+    geminiText: () => jsonResponse(200, geminiAnswer(notesAnswer("Two part meeting"))),
   });
   const events = [];
   const store = new WhisperAshMeetings({
@@ -507,7 +556,9 @@ test("store: record two parts, transcribe with offsets, summary, audio kept, syn
   const m = store.get({ id });
   assert.equal(m.status, "done");
   assert.equal(m.title, "Two part meeting");
-  assert.equal(m.summary, "Summary:\nShort.");
+  assert.equal(m.summary, NOTES_SUMMARY);
+  assert.equal(m.keyPoints, NOTES_KEY_POINTS);
+  assert.equal(m.hasKeyPoints, true);
   assert.equal(m.transcript, "[00:03] Speaker 1: pehla\n[15:04] Speaker 1: doosra");
   assert.equal(m.engine, "gemini");
   assert.equal(m.durationMs, 1000000);
@@ -515,7 +566,8 @@ test("store: record two parts, transcribe with offsets, summary, audio kept, syn
   assert.ok(events.some((e) => e.stage === "transcribing" && e.partsTotal === 2));
   assert.deepEqual(store.syncItems()[0].data, {
     title: "Two part meeting",
-    summary: "Summary:\nShort.",
+    summary: NOTES_SUMMARY,
+    keyPoints: NOTES_KEY_POINTS,
     transcript: m.transcript,
     engine: "gemini",
     durationMs: 1000000,
@@ -560,6 +612,7 @@ test("store: a meeting_limit stop marks the meeting failed, keeps the audio, Ret
   assert.equal(m.transcript, "[00:01] Speaker 1: ho gaya");
   assert.match(m.title, /^Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/); // summary failed everywhere
   assert.equal(m.summary, "");
+  assert.match(m.error, /key points could not be written.*Regenerate key points/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -583,6 +636,7 @@ test("store: cancel removes the meeting; a remote meeting and its delete apply",
   assert.deepEqual(store.syncData(remoteId), {
     title: "Phone meeting",
     summary: "s",
+    keyPoints: "",
     transcript: "t",
     engine: "deepgram",
     durationMs: 60000,
@@ -638,7 +692,7 @@ test("store: audio is kept after a meeting is done; Re-transcribe uses 3.6 Flash
   const { fetchImpl, calls } = makeFetch({
     geminiAudio: () =>
       jsonResponse(200, geminiAnswer(better ? "[00:01] Speaker 1: Vercel pe deploy" : "[00:01] Speaker 1: versal pe deploy")),
-    geminiText: () => jsonResponse(200, geminiAnswer("Title: Deploy talk\nSummary:\nShort.")),
+    geminiText: () => jsonResponse(200, geminiAnswer(notesAnswer("Deploy talk"))),
   });
   const store = new WhisperAshMeetings({
     dir,
@@ -679,7 +733,7 @@ test("store: a part that 3.6 Flash cannot redo keeps its earlier text, with a no
   let better = false;
   const { fetchImpl } = makeFetch({
     geminiAudio: () => (better ? jsonResponse(500, {}) : jsonResponse(200, geminiAnswer("[00:01] Speaker 1: pehle"))),
-    geminiText: () => jsonResponse(200, geminiAnswer("Title: T\nSummary:\nS")),
+    geminiText: () => jsonResponse(200, geminiAnswer(notesAnswer("T"))),
   });
   const store = new WhisperAshMeetings({
     dir,
@@ -736,5 +790,193 @@ test("store: Stop asks main to open the dashboard on that meeting", async () => 
   store.stop({ id, durationMs: 1000 });
   assert.deepEqual(opened, [id]);
   await waitFor(store, id);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- meeting notes v2: Key points + Summary ----------
+
+test("parseMeetingNotes: title, Key points with numbered topics, Summary with normalised headings", () => {
+  const text = [
+    "**Title:** Delhi store launch",
+    "# Key points",
+    "## Rent and lease [00:03]",
+    "- Rent is Rs 2.4 lakh.",
+    "## 7) Hiring [05:10]",
+    "- Two cashiers by 1 March.",
+    "# Summary",
+    "Overview text.",
+    "**Decisions:**",
+    "- Sign the lease.",
+    "Action items",
+    "- [ ] **Ravi**: Send it. (Due: Friday)",
+    "### Open questions",
+    "- None recorded.",
+  ].join("\n");
+  const notes = parseMeetingNotes(text);
+  assert.equal(notes.title, "Delhi store launch");
+  assert.equal(notes.keyPoints, "## 1. Rent and lease [00:03]\n- Rent is Rs 2.4 lakh.\n## 2. Hiring [05:10]\n- Two cashiers by 1 March.");
+  assert.equal(
+    notes.summary,
+    "Overview text.\n## Decisions\n- Sign the lease.\n## Action items\n- [ ] **Ravi**: Send it. (Due: Friday)\n## Open questions\n- None recorded."
+  );
+  // No Summary section: the answer is incomplete (summary "").
+  assert.equal(parseMeetingNotes("Title: x\n# Key points\n## A [00:00]\n- a").summary, "");
+});
+
+test("notes prompt asks for detailed topic sections in order, decisions, owners + due dates, open questions", () => {
+  const p = PROMPTS.NOTES_PROMPT;
+  assert.match(p, /in the order it happened/);
+  assert.match(p, /## <Topic name> \[<mm:ss>/);
+  assert.match(p, /numbers, amounts, prices, dates, deadlines, names/);
+  assert.match(p, /## Decisions/);
+  assert.match(p, /- \[ \] \*\*<Owner, or "Unassigned">\*\*: .*\(Due: /);
+  assert.match(p, /## Open questions/);
+  assert.match(p, /Never invent names, owners, dates, numbers or decisions/);
+  assert.match(PROMPTS.NOTES_PART_PROMPT, /This is part \{n\} of \{total\}/);
+});
+
+test("Gemini notes that come back without a Summary fall through to Flash-Lite", async () => {
+  const { fetchImpl, calls } = makeFetch({
+    geminiText: (url) =>
+      jsonResponse(200, geminiAnswer(url.includes("flash-lite") ? notesAnswer("Lite") : "Title: x\n# Key points\n## A [00:00]\n- a")),
+  });
+  const notes = await writeNotes(ctx(fetchImpl), "[00:00] Speaker 1: x");
+  assert.equal(notes.title, "Lite");
+  assert.equal(notes.provider, "gemini");
+  assert.equal(calls.length, 2);
+});
+
+test("Groq fallback on a long transcript: notes per part under 8,000 tokens a minute, then a merge", async () => {
+  const clock = fakeClock();
+  const groqBodies = [];
+  let part = 0;
+  const { fetchImpl } = makeFetch({
+    groqChat: (url, init) => {
+      const body = JSON.parse(init.body);
+      groqBodies.push(body);
+      if (body.messages[0].content.startsWith("You are given the summaries")) {
+        return jsonResponse(200, {
+          choices: [{ finish_reason: "stop", message: { content: "Title: Long review\n# Summary\nMerged overview.\n## Decisions\n- Go ahead.\n## Action items\n- None recorded.\n## Open questions\n- None recorded." } }],
+        });
+      }
+      part += 1;
+      return jsonResponse(200, {
+        choices: [{ finish_reason: "stop", message: { content: `# Key points\n## Topic ${part} [00:0${part}]\n- Point ${part}.\n# Summary\nPart ${part}.\n## Decisions\n- D${part}.` } }],
+      });
+    },
+  });
+  // ~3 parts of transcript at GROQ_NOTES_CHUNK_TOKENS each.
+  const line = "[00:01] Speaker 1: " + "haan theek hai bilkul ".repeat(20);
+  const transcript = Array.from({ length: 60 }, () => line).join("\n");
+  const notes = await writeNotes({ ...ctx(fetchImpl, { keys: { groq: "q" } }), ...clock }, transcript);
+  const parts = groqBodies.length - 1;
+  assert.ok(parts >= 2, `split into ${parts} parts`);
+  assert.equal(notes.provider, "groq");
+  assert.equal(notes.title, "Long review");
+  assert.match(notes.keyPoints, /^## 1\. Topic 1 \[00:01\][\s\S]*## 2\. Topic 2/);
+  assert.match(notes.summary, /^Merged overview\./);
+  assert.match(groqBodies[0].messages[0].content, new RegExp(`This is part 1 of ${parts}`));
+  // Every call (prompt + answer budget) fits the per-minute limit, and the calls were paced.
+  for (const b of groqBodies) {
+    assert.ok(estimateTokens(b.messages[0].content) + estimateTokens(b.messages[1].content) + b.max_tokens <= 8000);
+  }
+  assert.ok(clock.sleeps.length >= parts, "waited between calls");
+});
+
+test("Groq merge failing: the parts' summaries are joined section by section", () => {
+  const joined = joinPartSummaries([
+    "First part.\n## Decisions\n- A.\n## Action items\n- None recorded.",
+    "Second part.\n## Decisions\n- B.\n## Open questions\n- Why?",
+  ]);
+  assert.equal(
+    joined,
+    "First part.\n\nSecond part.\n\n## Decisions\n- A.\n- B.\n\n## Action items\n- None recorded.\n\n## Open questions\n- Why?"
+  );
+});
+
+test("Groq 429 waits for retry-after and tries again", async () => {
+  const clock = fakeClock();
+  let n = 0;
+  const { fetchImpl } = makeFetch({
+    groqChat: () => {
+      n += 1;
+      if (n === 1) {
+        return { ok: false, status: 429, headers: { get: (k) => (k === "retry-after" ? "7" : null) }, json: async () => ({ error: { message: "rate" } }) };
+      }
+      return jsonResponse(200, { choices: [{ finish_reason: "stop", message: { content: notesAnswer("After wait") } }] });
+    },
+  });
+  const notes = await writeNotes({ ...ctx(fetchImpl, { keys: { groq: "q" } }), ...clock }, "[00:00] Speaker 1: x");
+  assert.equal(notes.title, "After wait");
+  assert.ok(clock.sleeps.includes(7000));
+});
+
+test("TokenPacer waits until the oldest spend leaves the 60 s window", async () => {
+  const clock = fakeClock();
+  const pacer = new TokenPacer({ limit: 8000, now: clock.now, sleep: clock.sleep });
+  await pacer.take(5000);
+  await pacer.take(2000);
+  assert.deepEqual(clock.sleeps, []);
+  await pacer.take(3000);
+  assert.deepEqual(clock.sleeps, [60000]);
+  const failed = await pacer.take(4000);
+  pacer.release(failed);
+  await pacer.take(4000);
+  assert.deepEqual(clock.sleeps, [60000], "released tokens don't count");
+});
+
+test("store: Regenerate key points on an older meeting; failure keeps the old notes", async () => {
+  const dir = tmpDir();
+  let fail = false;
+  const { fetchImpl } = makeFetch({
+    geminiText: () => (fail ? jsonResponse(500, {}) : jsonResponse(200, geminiAnswer(notesAnswer("Fresh title")))),
+  });
+  const store = new WhisperAshMeetings({
+    dir,
+    environmentManager: { getGeminiKey: () => "g", getDeepgramKey: () => "", getGroqKey: () => "" },
+    fetch: fetchImpl,
+  });
+  // A meeting saved before Key points existed (v1 summary), e.g. pulled from sync.
+  const id = "3f2b1c9e-2222-4c2d-9a7b-abcdefabcdef";
+  store.applyRemote({
+    id,
+    data: { title: "Old meeting", summary: "Summary:\nOld.\nKey points:\n- one", transcript: "[00:00] Speaker 1: hi", engine: "gemini", durationMs: 1, createdMs: 1, status: "done" },
+  });
+  let m = store.get({ id });
+  assert.equal(m.hasKeyPoints, false);
+  assert.equal(m.keyPoints, "");
+
+  fail = true;
+  store.regenerateNotes({ id });
+  await waitFor(store, id);
+  m = store.get({ id });
+  assert.equal(m.summary, "Summary:\nOld.\nKey points:\n- one", "old notes kept");
+  assert.match(m.error, /Key points could not be written/);
+
+  fail = false;
+  store.regenerateNotes({ id });
+  assert.throws(() => store.regenerateNotes({ id }), /Wait until/);
+  await waitFor(store, id);
+  m = store.get({ id });
+  assert.equal(m.keyPoints, NOTES_KEY_POINTS);
+  assert.equal(m.summary, NOTES_SUMMARY);
+  assert.equal(m.error, null);
+  // The title came from sync (treated as edited), so it stays.
+  assert.equal(m.title, "Old meeting");
+  assert.equal(store.syncData(id).keyPoints, NOTES_KEY_POINTS);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("store: a pulled copy without keyPoints keeps local key points only while the summary matches", () => {
+  const dir = tmpDir();
+  const store = new WhisperAshMeetings({ dir, environmentManager: {}, fetch: async () => jsonResponse(500, {}) });
+  const id = "3f2b1c9e-3333-4c2d-9a7b-abcdefabcdef";
+  const base = { title: "T", summary: "S", transcript: "t", engine: "gemini", durationMs: 1, createdMs: 1, status: "done" };
+  store.applyRemote({ id, data: { ...base, keyPoints: "## 1. A [00:00]\n- a" } });
+  assert.equal(store.get({ id }).keyPoints, "## 1. A [00:00]\n- a");
+  store.applyRemote({ id, data: { ...base, title: "Renamed on the phone" } });
+  assert.equal(store.get({ id }).keyPoints, "## 1. A [00:00]\n- a");
+  store.applyRemote({ id, data: { ...base, summary: "New summary from an older app" } });
+  assert.equal(store.get({ id }).keyPoints, "");
   fs.rmSync(dir, { recursive: true, force: true });
 });

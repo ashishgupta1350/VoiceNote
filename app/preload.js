@@ -1709,6 +1709,8 @@ contextBridge.exposeInMainWorld("whisperash", {
     return () => ipcRenderer.removeListener("whisperash-notes-changed", listener);
   },
   meetingStart: (kind) => ipcRenderer.invoke("whisperash-meeting-start", { kind }),
+  diaryAddStart: (id) => ipcRenderer.invoke("whisperash-diary-add-start", { id }),
+  diaryRegenerate: (id) => ipcRenderer.invoke("whisperash-diary-regenerate", { id }),
   meetingAppend: (payload) => ipcRenderer.invoke("whisperash-meeting-append", payload),
   meetingStop: (payload) => ipcRenderer.invoke("whisperash-meeting-stop", payload),
   meetingCancel: (id) => ipcRenderer.invoke("whisperash-meeting-cancel", { id }),
@@ -1719,6 +1721,7 @@ contextBridge.exposeInMainWorld("whisperash", {
   meetingRename: (id, title) => ipcRenderer.invoke("whisperash-meeting-rename", { id, title }),
   meetingRetranscribe: (id) => ipcRenderer.invoke("whisperash-meeting-retranscribe", { id }),
   meetingUndoRetranscribe: (id) => ipcRenderer.invoke("whisperash-meeting-undo-retranscribe", { id }),
+  meetingRegenerateNotes: (id) => ipcRenderer.invoke("whisperash-meeting-regenerate-notes", { id }),
   retranscribeDictation: (id) => ipcRenderer.invoke("whisperash-retranscribe-dictation", { id }),
   transcribePrecise: (payload) => ipcRenderer.invoke("whisperash-transcribe-precise", payload),
   meetingTakeHotkey: () => ipcRenderer.invoke("whisperash-meeting-take-hotkey"),

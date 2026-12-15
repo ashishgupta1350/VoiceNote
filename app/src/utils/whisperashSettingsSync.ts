@@ -168,7 +168,11 @@ export interface WhisperAshMeetingProgress {
   id: string | null;
   status?: WhisperAshMeetingStatus | "deleted";
   error?: string | null;
-  stage?: "transcribing" | "summary";
+  /** "notes" = Regenerate key points on a finished meeting. */
+  stage?: "transcribing" | "summary" | "notes";
+  /** Groq fallback on a long meeting: key points are written part by part. */
+  notesPart?: number;
+  notesParts?: number;
   partsDone?: number;
   partsTotal?: number;
   currentPart?: number;
@@ -186,13 +190,20 @@ export interface WhisperAshMeetingSummary {
   engine: "gemini" | "deepgram" | "groq" | "mixed" | "";
   error: string | null;
   hasAudio: boolean;
+  /** Has the detailed Key points (meetings written or regenerated since notes v2). */
+  hasKeyPoints?: boolean;
   /** True after Re-transcribe, until Undo. */
   canUndoRetranscribe?: boolean;
+  /** A diary entry being added to ("Add more" is recording). */
+  adding?: boolean;
   progress: WhisperAshMeetingProgress | null;
 }
 
 export interface WhisperAshMeetingDetail extends WhisperAshMeetingSummary {
+  /** Markdown: overview, Decisions, Action items, Open questions (older meetings: the v1 summary). */
   summary: string;
+  /** Markdown: "## n. Topic [mm:ss]" sections in discussion order; "" for older meetings. */
+  keyPoints?: string;
   transcript: string;
   parts: Array<{ index: number; status: string; engine: string; error: string | null }>;
 }
@@ -250,6 +261,10 @@ export interface WhisperAshBridge {
   onChatStream: (cb: (p: WhisperAshChatStream) => void) => () => void;
   onChatsChanged: (cb: () => void) => () => void;
   meetingStart: (kind?: WhisperAshRecordingKind) => Promise<WhisperAshMeetingResult<{ id: string }>>;
+  /** Diaries "Add more": record into a finished entry (then meetingAppend / meetingStop / meetingCancel). */
+  diaryAddStart: (id: string) => Promise<WhisperAshMeetingResult<{ id: string }>>;
+  /** Writes a diary entry again from its transcript (older entries get the sectioned format). */
+  diaryRegenerate: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshMeetingSummary>>;
   meetingAppend: (p: {
     id: string;
     part: number;
@@ -267,6 +282,8 @@ export interface WhisperAshBridge {
   /** The pending meeting request ("toggle" = hotkey, "start"), once; null when none. */
   meetingRetranscribe: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshMeetingSummary>>;
   meetingUndoRetranscribe: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshMeetingDetail | null>>;
+  /** Writes Key points + Summary again from the saved transcript. */
+  meetingRegenerateNotes: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshMeetingSummary>>;
   /** Gemini on a dictation's saved audio; the caller cleans it up and saves it. */
   retranscribeDictation: (id: number) => Promise<WhisperAshMeetingResult<{ rawText: string; model: string }>>;
   transcribePrecise: (payload: {

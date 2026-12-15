@@ -57,10 +57,12 @@ class GeminiMeetingClient(http: OkHttpClient) {
     private val audioHttp = timed(http, 10)
     private val textHttp = timed(http, 3)
     private val betterHttp = timed(http, BETTER_TIMEOUT_MIN)
+    private val notesHttp = timed(http, NOTES_TIMEOUT_MIN)
 
     fun generate(
         t: ApiTarget, system: String?, text: String, audio: File? = null, mime: String = "audio/mp4",
         model: String = MODEL, purpose: String = GatewayHeaders.MEETING, retranscribe: Boolean = false,
+        notes: Boolean = false,
     ): String {
         val parts = JSONArray().put(JSONObject().put("text", text))
         if (audio != null) parts.put(JSONObject().put("inline_data", JSONObject()
@@ -69,14 +71,16 @@ class GeminiMeetingClient(http: OkHttpClient) {
         val body = JSONObject().apply {
             put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
             if (system != null) put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-            put("generationConfig", JSONObject().put("temperature", 0).put("maxOutputTokens", MAX_OUTPUT).apply {
+            // Meeting notes (key points + summary) can run long: more room, more time, a little variety.
+            put("generationConfig", JSONObject().put("temperature", if (notes) 0.2 else 0)
+                .put("maxOutputTokens", if (notes) NOTES_MAX_OUTPUT else MAX_OUTPUT).apply {
                 if (model == BETTER_MODEL) put("thinkingConfig", JSONObject(BETTER_THINKING))
             })
         }
         val req = Request.Builder().url(url(t, model))
             .auth(t, purpose, "x-goog-api-key" to t.token)
             .post(body.toString().toRequestBody(GroqClient.JSON)).build()
-        val client = if (retranscribe) betterHttp else if (audio != null) audioHttp else textHttp
+        val client = if (retranscribe) betterHttp else if (audio != null) audioHttp else if (notes) notesHttp else textHttp
         val json = execute(client, req, t, "Gemini")
         val provider = if (t.viaAccount) "WhisperAsh" else "Gemini"
         val cand = json.optJSONArray("candidates")?.optJSONObject(0)
@@ -98,6 +102,9 @@ class GeminiMeetingClient(http: OkHttpClient) {
         // Flash-Lite is used for diary audio and text processing.
         const val MODEL = "gemini-3.5-flash-lite"
         const val MAX_OUTPUT = 16384
+        /** Meeting notes: as on the desktop (NOTES_GEMINI_MAX_TOKENS, NOTES_TIMEOUT_MS). */
+        const val NOTES_MAX_OUTPUT = 32768
+        const val NOTES_TIMEOUT_MIN = 6L
 
         /**
          * "Re-transcribe (better model)" for History and Meetings only. Tested on an 86 s meeting clip: 20 s, better

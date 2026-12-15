@@ -82,4 +82,9 @@ object Ic {
     val listCheck = icon("list-check", "M13 5h8M13 12h8M13 19h8", "m3 17 2 2 4-4", "M4 3h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z")
     val grid = icon("grid", "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z")
     val palette = icon("palette", circle(12f, 12f, 10f), "M8 9h.01M12 7h.01M16 9h.01M15 14a3 3 0 0 1-6 0")
+    val calendar = icon("calendar", "M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18")
+    val clock = icon("clock", circle(12f, 12f, 10f), "M12 6v6l4 2")
+    val timer = icon("timer", "M10 2h4", "M12 14l3-3", circle(12f, 14f, 8f))
+    val book = icon("book", "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z", "M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z")
+    val heart = icon("heart", "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z")
 }

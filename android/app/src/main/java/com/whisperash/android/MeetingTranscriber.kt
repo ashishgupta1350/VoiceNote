@@ -6,6 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,6 +37,141 @@ interface TextEngine {
     /** Most words of transcript per ROMANIZE call (the answer must fit the model's output limit). */
     val maxWords: Int
     fun complete(system: String, user: String): String
+}
+
+/** A text engine for meeting notes. [paced] = Groq: kept under its per-minute token limit, long transcripts in parts. */
+interface NotesEngine {
+    val name: String
+    val paced: Boolean
+    fun complete(system: String, user: String): String
+}
+
+/**
+ * Groq's free tier allows 8,000 tokens a minute (prompt + answer). Each call books its tokens in a rolling
+ * minute and waits while there is no room. One pacer for the whole phone: every meeting shares the key.
+ */
+class TokenPacer(
+    private val limit: Int = GROQ_TOKENS_PER_MINUTE,
+    private val windowMs: Long = 60_000,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) {
+    class Entry(val at: Long, val tokens: Int)
+    private val spent = ArrayList<Entry>()
+
+    fun take(tokens: Int): Entry {
+        // Bounded, so a clock that never moves (a test's fake sleep) can't spin forever.
+        repeat(50) {
+            val wait = synchronized(spent) {
+                val t = now()
+                spent.removeAll { t - it.at >= windowMs }
+                if (spent.isEmpty() || spent.sumOf { it.tokens } + tokens <= limit) return Entry(t, tokens).also { spent += it }
+                maxOf(50L, spent[0].at + windowMs - t)
+            }
+            sleep(wait)
+        }
+        return synchronized(spent) { Entry(now(), tokens).also { spent += it } }
+    }
+
+    /** A call that failed before Groq counted it gives its tokens back. */
+    fun release(e: Entry) { synchronized(spent) { spent.remove(e) } }
+
+    companion object {
+        const val GROQ_TOKENS_PER_MINUTE = 7600
+        val shared = TokenPacer()
+    }
+}
+
+/**
+ * Meeting notes v2 (Key points + Summary), as on the desktop (whisperashMeetings.js writeNotes): the engines in
+ * order (Gemini 3.6 Flash, Gemini Flash-Lite, then Groq). A Groq transcript too long for one call under the
+ * per-minute limit is noted part by part, then the parts' summaries are merged.
+ */
+class MeetingNotesWriter(
+    private val engines: List<NotesEngine>,
+    private val pacer: TokenPacer = TokenPacer.shared,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+    private val log: (String) -> Unit = {},
+) {
+    /** Throws [MeetingStopped] (the account said no) or [MeetingFailed] (every engine failed; detail = why). */
+    fun write(transcript: String, onPart: (part: Int, parts: Int) -> Unit = { _, _ -> }): MeetingNotes {
+        val text = transcript.trim()
+        if (text.isEmpty()) return MeetingNotes(null, "", "")
+        if (engines.isEmpty()) throw MeetingFailed(NO_ENGINE)
+        val errors = ArrayList<String>()
+        for (e in engines) {
+            try {
+                if (e.paced) return pacedNotes(e, text, onPart)
+                val notes = MeetingText.parseNotes(e.complete(MeetingPrompts.NOTES_PROMPT, text))
+                if (notes.keyPoints.isBlank() || notes.summary.isBlank()) throw IllegalStateException("incomplete notes")
+                return notes
+            } catch (ex: Exception) {
+                if (ex is MeetingStopped) throw ex
+                if (MeetingChain.isStop(ex)) throw MeetingStopped(ex.message ?: "WhisperAsh stopped the meeting notes")
+                log("notes with ${e.name} failed: ${ex.message}")
+                errors += "${e.name}: ${ex.message}"
+            }
+        }
+        throw MeetingFailed(errors.joinToString(" · "))
+    }
+
+    private fun pacedNotes(e: NotesEngine, text: String, onPart: (Int, Int) -> Unit): MeetingNotes {
+        val chunks = MeetingText.splitByTokens(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, CHUNK_TOKENS)
+        if (chunks.size <= 1) {
+            val notes = MeetingText.parseNotes(pacedCall(e, MeetingPrompts.NOTES_PROMPT, text))
+            if (notes.keyPoints.isBlank() || notes.summary.isBlank()) throw IllegalStateException("incomplete notes")
+            return notes
+        }
+        val parts = chunks.mapIndexed { i, chunk ->
+            onPart(i + 1, chunks.size)
+            MeetingText.parseNotes(pacedCall(e, MeetingPrompts.notesPart(i + 1, chunks.size), chunk.joinToString("\n")))
+                .also { if (it.keyPoints.isBlank()) throw IllegalStateException("no key points for part ${i + 1}") }
+        }
+        val keyPoints = MeetingText.numberTopics(parts.joinToString("\n\n") { it.keyPoints })
+        val summaries = parts.map { it.summary }
+        val mergeInput = summaries.mapIndexed { i, s -> "Part ${i + 1} of ${parts.size}:\n$s" }.joinToString("\n\n")
+        if (MeetingText.estimateTokens(mergeInput) <= CHUNK_TOKENS) {
+            try {
+                val merged = MeetingText.parseNotes(pacedCall(e, MeetingPrompts.NOTES_MERGE_PROMPT, mergeInput))
+                if (merged.summary.isNotBlank()) return MeetingNotes(merged.title, keyPoints, merged.summary)
+            } catch (ex: Exception) {
+                if (MeetingChain.isStop(ex)) throw ex
+                log("notes merge with ${e.name} failed: ${ex.message}")
+            }
+        }
+        return MeetingNotes(null, keyPoints, MeetingText.joinPartSummaries(summaries))
+    }
+
+    /** One call booked with the pacer (prompt + the longest answer); a rate limit waits and tries twice more. */
+    private fun pacedCall(e: NotesEngine, system: String, user: String): String {
+        val cost = MeetingText.estimateTokens(system) + MeetingText.estimateTokens(user) + GroqMeetingClient.MAX_TOKENS
+        var attempt = 0
+        while (true) {
+            val booked = pacer.take(cost)
+            try {
+                return e.complete(system, user).ifBlank { throw ApiException(502, e.name, "empty answer") }
+            } catch (ex: Exception) {
+                val limited = ex is ApiException && ex.status == 429
+                // Only a rate-limited or answered call used tokens; one that never got an answer gives them back.
+                val answered = ex is ApiException && (ex.message?.let { "cut off" in it || "empty answer" in it } == true)
+                if (!limited && !answered) pacer.release(booked)
+                if (!limited || MeetingChain.isStop(ex) || attempt >= 2) throw ex
+                attempt++
+                log("${e.name} rate limit; waiting")
+                sleep(RATE_LIMIT_WAIT_MS)
+            }
+        }
+    }
+
+    companion object {
+        /** Transcript tokens per Groq call: with the prompt and a 4,096-token answer it stays under the minute's limit. */
+        const val CHUNK_TOKENS = 2600
+        const val RATE_LIMIT_WAIT_MS = 20_000L
+        const val NO_ENGINE = "Sign in on the Account tab, or add a Gemini or Groq key in Settings, to write key points."
+
+        fun failedText(detail: String) =
+            "The transcript is ready, but the key points could not be written ($detail). Use Regenerate key points to try again."
+    }
 }
 
 /**
@@ -230,6 +366,28 @@ class MeetingEngines(private val app: WhisperAshApp, private val better: Boolean
         )
     }
 
+    /** Meeting notes: Gemini 3.6 Flash (minimal thinking), Gemini Flash-Lite, then Groq (not for diaries). */
+    fun notes(): List<NotesEngine> {
+        val g = geminiTarget()
+        fun geminiNotes(t: ApiTarget, model: String) = object : NotesEngine {
+            override val name = "Gemini ($model)"
+            override val paced = false
+            override fun complete(system: String, user: String) =
+                MeetingChain.retryIfBusy { gemini.generate(t, system, user, model = model, notes = true) }
+        }
+        return listOfNotNull(
+            g?.let { geminiNotes(it, GeminiMeetingClient.BETTER_MODEL) },
+            g?.let { geminiNotes(it, GeminiMeetingClient.MODEL) },
+            if (kind.isDiary) null else app.meetingTarget(MeetingRoutes.GROQ)?.let { t ->
+                object : NotesEngine {
+                    override val name = "Groq"
+                    override val paced = true
+                    override fun complete(system: String, user: String) = groq.chat(t, system, user)
+                }
+            },
+        )
+    }
+
     fun text(): List<TextEngine> = listOfNotNull(
         geminiTarget()?.let { t ->
             object : TextEngine {
@@ -261,6 +419,11 @@ class MeetingJob(private val app: WhisperAshApp) {
      */
     suspend fun run(id: String, fresh: Boolean, better: Boolean = false, progress: (String) -> Unit) {
         val m = app.db.meeting(id) ?: return
+        // A diary entry with "Add more" recordings: only the new ones are transcribed (DiaryAdd.kt).
+        if (m.kind.isDiary) {
+            val dir = DiaryAdd.dirOf(app.filesDir, m)
+            DiarySegments.read(dir)?.let { segs -> DiaryAddJob(app).run(m, dir, segs, better, progress); return }
+        }
         val audio = m.audioPath?.let(::File)?.takeIf { it.exists() && it.length() > 0 }
         if (audio == null) {
             if (better) app.db.saveMeeting(m.copy(error = "The recording for this meeting is no longer on the phone."))
@@ -272,7 +435,8 @@ class MeetingJob(private val app: WhisperAshApp) {
         val hadText = m.status == "done" && m.transcript.isNotBlank()
         app.db.saveMeeting(
             if (better && hadText) m.copy(status = "transcribing", error = null,
-                prevTitle = m.title, prevSummary = m.summary, prevTranscript = m.transcript, prevEngine = m.engine)
+                prevTitle = m.title, prevSummary = m.summary, prevTranscript = m.transcript, prevEngine = m.engine,
+                prevKeyPoints = m.keyPoints)
             else m.copy(status = "transcribing", error = null)
         )
         if (better) progress("Re-transcribing with ${GeminiMeetingClient.BETTER_LABEL}…")
@@ -319,8 +483,19 @@ class MeetingJob(private val app: WhisperAshApp) {
 
         val transcript = MeetingText.join(spans, results)
         var note: String? = null
-        val summary = if (transcript.isBlank()) null else {
-            progress(if (m.kind.isDiary) "Writing the diary summary…" else "Writing the summary…")
+        // Meetings: key points + summary (notes v2). Diaries keep their own summary.
+        val notes = if (transcript.isBlank() || m.kind.isDiary) null else {
+            progress("Writing key points…")
+            try {
+                writer(engines).write(transcript) { p, n -> progress("Writing key points, part $p of $n…") }
+            } catch (e: MeetingStopped) {
+                note = e.message; null
+            } catch (e: MeetingFailed) {
+                note = MeetingNotesWriter.failedText(e.detail); null
+            }
+        }
+        val summary = if (transcript.isBlank() || !m.kind.isDiary) null else {
+            progress("Writing the diary summary…")
             try {
                 chain.summarize(transcript) ?: run { note = "The summary could not be written; the transcript is complete."; null }
             } catch (e: MeetingStopped) {
@@ -335,9 +510,11 @@ class MeetingJob(private val app: WhisperAshApp) {
             title = when {
                 !untouched -> current.title
                 m.kind.isDiary -> DiaryText.title(m.createdMs, summary?.title ?: DiaryText.themeFromTranscript(transcript))
-                else -> summary?.title ?: current.title
+                else -> notes?.title ?: current.title
             },
-            summary = summary?.body?.let { if (m.kind.isDiary) it.replace(Regex("^Summary\\s*:\\s*", RegexOption.IGNORE_CASE), "") else it } ?: "",
+            summary = if (m.kind.isDiary) summary?.body?.replace(Regex("^Summary\\s*:\\s*", RegexOption.IGNORE_CASE), "") ?: ""
+                else notes?.summary ?: "",
+            keyPoints = notes?.keyPoints ?: "",
             transcript = transcript.ifBlank { "(No speech was heard in this recording.)" },
             engine = MeetingText.engineLabel(results).ifEmpty { audioEngines.first().name },
             status = "done",
@@ -348,13 +525,47 @@ class MeetingJob(private val app: WhisperAshApp) {
         app.sync.dataVersion.value++
     }
 
+    private fun writer(engines: MeetingEngines) = MeetingNotesWriter(engines.notes(), log = { Log.w(MeetingChain.TAG, it) })
+
+    /**
+     * "Regenerate key points": writes the key points and summary again from the saved transcript (meetings only;
+     * older meetings get them for the first time). Returns null when done, else why not. On failure the old notes
+     * stay and the reason is shown on the meeting. A title the user typed is kept.
+     */
+    suspend fun regenerateNotes(id: String, progress: (String) -> Unit = {}): String? = withContext(Dispatchers.IO) {
+        val m = app.db.meeting(id) ?: return@withContext "This meeting is no longer on the phone."
+        if (m.kind.isDiary) return@withContext "Key points are only written for meetings."
+        if (m.status == "recording" || m.status == "transcribing") return@withContext "Wait until the transcript is ready."
+        if (m.transcript.isBlank()) return@withContext "There is no transcript to write key points from."
+        progress("Writing key points…")
+        val failure = try {
+            val notes = writer(MeetingEngines(app, kind = m.kind, diaryOwner = m.diaryOwner))
+                .write(m.transcript) { p, n -> progress("Writing key points, part $p of $n…") }
+            val current = app.db.meeting(id) ?: return@withContext null // deleted meanwhile
+            val untouched = current.title.isBlank() || current.title == current.kind.defaultTitle(current.createdMs)
+            app.db.saveMeeting(current.copy(
+                title = if (untouched) notes.title ?: current.title else current.title,
+                summary = notes.summary, keyPoints = notes.keyPoints, error = null,
+            ))
+            null
+        } catch (e: MeetingStopped) {
+            e.message ?: "Stopped by WhisperAsh."
+        } catch (e: MeetingFailed) {
+            "Key points could not be written: ${e.detail}"
+        }
+        if (failure != null) app.db.meeting(id)?.let { app.db.saveMeeting(it.copy(error = failure)) }
+        app.sync.requestSync(SyncClient.Reason.CHANGE)
+        app.sync.dataVersion.value++
+        failure
+    }
+
     private fun fail(id: String, message: String, better: Boolean = false) {
         val m = app.db.meeting(id) ?: return
         if (better && m.prevTranscript != null) {
             // Nothing was replaced: the old text stays, with the reason; nothing to undo.
             app.db.saveMeeting(m.copy(status = "done", error = message, title = m.prevTitle ?: m.title, summary = m.prevSummary ?: m.summary,
-                transcript = m.prevTranscript, engine = m.prevEngine ?: m.engine,
-                prevTitle = null, prevSummary = null, prevTranscript = null, prevEngine = null))
+                transcript = m.prevTranscript, engine = m.prevEngine ?: m.engine, keyPoints = m.prevKeyPoints ?: m.keyPoints,
+                prevTitle = null, prevSummary = null, prevTranscript = null, prevEngine = null, prevKeyPoints = null))
         } else app.db.saveMeeting(m.copy(status = "failed", error = message))
         app.sync.requestSync(SyncClient.Reason.CHANGE)
         app.sync.dataVersion.value++

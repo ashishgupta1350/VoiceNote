@@ -938,6 +938,8 @@ function setupWhisperAshMeetings() {
     }
   });
   ipcMain.handle("whisperash-meeting-start", guard((p) => m.start(p)));
+  ipcMain.handle("whisperash-diary-add-start", guard((p) => m.startAdd(p || {})));
+  ipcMain.handle("whisperash-diary-regenerate", guard((p) => m.regenerateDiary(p || {})));
   ipcMain.handle("whisperash-meeting-stop", guard((p) => m.stop(p)));
   ipcMain.handle("whisperash-meeting-cancel", guard((p) => m.cancel(p)));
   ipcMain.handle("whisperash-meeting-list", guard((p) => m.list(p)));
@@ -947,6 +949,7 @@ function setupWhisperAshMeetings() {
   ipcMain.handle("whisperash-meeting-rename", guard((p) => m.rename(p)));
   ipcMain.handle("whisperash-meeting-retranscribe", guard((p) => m.retranscribe(p)));
   ipcMain.handle("whisperash-meeting-undo-retranscribe", guard((p) => m.undoRetranscribe(p)));
+  ipcMain.handle("whisperash-meeting-regenerate-notes", guard((p) => m.regenerateNotes(p)));
   // The renderer cleans up both precise dictations and retries before saving.
   const { retranscribeDictation, CONSTANTS } = require("./src/helpers/whisperashMeetings");
   const { transcribeWithGemini4Live } = require("./src/helpers/whisperashLiveTranscription");

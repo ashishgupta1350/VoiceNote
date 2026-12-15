@@ -70,6 +70,7 @@ import com.whisperash.android.ui.Tone
 import com.whisperash.android.ui.glass
 import com.whisperash.android.ui.GlassSheet
 import com.whisperash.android.ui.SheetRow
+import com.whisperash.android.ui.Segmented
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -115,6 +116,20 @@ fun MeetingsTab(
         MeetingRecorderService.send(context, MeetingRecorderService.ACTION_START, kind = kind)
     }
 
+    /** Diaries "Add more": speak more into a finished entry; only the new audio is transcribed. */
+    fun addMore(entryId: String) {
+        message = ""
+        MeetingRecorderService.clearMessage()
+        if (!hasMic()) { askMic(); return }
+        if (live.recordingId != null) { onOpenOtherRecorder(); return }
+        if (app.meetingTarget(MeetingRoutes.GEMINI) == null) {
+            message = "Sign in under Settings → Account or add a Gemini key to transcribe your diary."
+            return
+        }
+        askNotificationsOnce()
+        MeetingRecorderService.send(context, MeetingRecorderService.ACTION_ADD, entryId, kind = kind)
+    }
+
     LaunchedEffect(autoRecord) {
         if (autoRecord) {
             if (live.recordingId == null) record()
@@ -126,6 +141,10 @@ fun MeetingsTab(
     val id = openId
     when {
         recordingHere -> RecordingView(live,
+            diary = kind.isDiary,
+            addingTitle = remember(live.addingTo) {
+                live.addingTo?.let { app.db.meeting(it)?.title }?.let { DiaryText.displayTitle(it).ifEmpty { "Diary entry" } }
+            },
             onPause = { MeetingRecorderService.send(context, MeetingRecorderService.ACTION_PAUSE) },
             onResume = { MeetingRecorderService.send(context, MeetingRecorderService.ACTION_RESUME) },
             onStop = {
@@ -139,6 +158,7 @@ fun MeetingsTab(
                 // Still being saved right after Stop: wait for it; otherwise it was deleted.
                 if (live.working.containsKey(id)) Busy(live.working[id] ?: "Saving…") else LaunchedEffect(id) { openId = null }
             } else MeetingDetail(app, context, m, live.working[m.id],
+                onAddMore = { saveFirst -> saveFirst(); addMore(m.id) },
                 onBack = { openId = null; refresh++ },
                 onChanged = { refresh++ },
                 onDeleted = { openId = null; refresh++ })
@@ -196,7 +216,7 @@ private fun MeetingList(app: WhisperAshApp, version: Int, live: MeetingLive, mes
                 GlassCard {
                     Text(if (kind.isDiary) "No diary entries yet" else "No meetings yet", style = G.ItemTitle)
                     val description = if (kind.isDiary)
-                        "Record an entry in Hindi, English or Hinglish. Gemini creates a transcript, summary and dated title."
+                        "Record an entry in Hindi, English or Hinglish, pausing whenever you like. Gemini writes the entry: key points, what happened, thoughts and to-dos."
                     else "Put the phone on the table and tap Record meeting. It keeps recording with the screen off, up to 3 hours, in Hindi, English or Hinglish."
                     Meta(description, Modifier.padding(top = 4.dp))
                 }
@@ -208,8 +228,16 @@ private fun MeetingList(app: WhisperAshApp, version: Int, live: MeetingLive, mes
                         IconSquare(icon, if (m.status == "failed") Tone.Bad else Tone.Info)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(m.title, style = G.ItemTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Meta(MeetingText.metaLine(m), maxLines = 1)
+                            if (kind.isDiary) {
+                                // The date shows below, so the title goes without it.
+                                val shown = DiaryText.displayTitle(m.title)
+                                Text(shown.ifEmpty { "Untitled entry" }, style = if (shown.isEmpty()) G.ItemTitle.copy(color = G.Ink3) else G.ItemTitle,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                DiaryMetaRow(m, Modifier.padding(top = 2.dp))
+                            } else {
+                                Text(m.title, style = G.ItemTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Meta(MeetingText.metaLine(m), maxLines = 1)
+                            }
                         }
                         statusChip(m, progress)?.let { (t, tone) -> Spacer(Modifier.width(8.dp)); Chip(t, tone) }
                     }
@@ -232,12 +260,20 @@ private fun MeetingList(app: WhisperAshApp, version: Int, live: MeetingLive, mes
 }
 
 @Composable
-private fun RecordingView(live: MeetingLive, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit, onCancel: () -> Unit) {
+private fun RecordingView(live: MeetingLive, diary: Boolean, addingTitle: String?,
+    onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit, onCancel: () -> Unit) {
     var confirmCancel by remember { mutableStateOf(false) }
+    // A diary entry is made (or added to) on Finish, from everything said between pauses.
+    val finish = if (diary) "Finish" else "Stop"
     Column(
         Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = bottomClearance()),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
+        if (addingTitle != null) {
+            Meta("Adding to", Modifier.padding(bottom = 2.dp))
+            Text(addingTitle, style = G.ItemTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 12.dp))
+        }
         Chip(if (live.paused) "Paused" else "Recording", if (live.paused) Tone.Wait else Tone.Bad)
         Spacer(Modifier.height(10.dp))
         Text(MeetingText.clock(live.elapsedMs), style = G.LargeTitle.copy(fontSize = 56.sp, lineHeight = 60.sp))
@@ -253,30 +289,53 @@ private fun RecordingView(live: MeetingLive, onPause: () -> Unit, onResume: () -
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Ic.stop, null, Modifier.size(30.dp), tint = Color.White)
-                Text("Stop", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                Icon(if (diary) Ic.check else Ic.stop, null, Modifier.size(30.dp), tint = Color.White)
+                Text(finish, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White))
             }
         }
         Spacer(Modifier.height(20.dp))
         Btn(if (live.paused) "Resume" else "Pause", { if (live.paused) onResume() else onPause() }, kind = BtnKind.Glass,
             icon = if (live.paused) Ic.play else Ic.pause)
         Spacer(Modifier.height(14.dp))
-        Meta("Keeps recording with the screen off or in another app. Stops by itself at 3 hours.")
+        Meta(if (diary) "Pause whenever you like and resume to keep speaking. Keeps recording with the screen off. Stops by itself at 3 hours."
+            else "Keeps recording with the screen off or in another app. Stops by itself at 3 hours.")
         Spacer(Modifier.height(8.dp))
         if (!confirmCancel) Btn("Cancel", { confirmCancel = true }, kind = BtnKind.Plain, icon = Ic.close)
-        else Btn("Tap again to throw it away", onCancel, kind = BtnKind.Danger, icon = Ic.trash)
+        else Btn(if (addingTitle != null) "Tap again to throw away what you added" else "Tap again to throw it away",
+            onCancel, kind = BtnKind.Danger, icon = Ic.trash)
+    }
+}
+
+/** A note under older text, with its Regenerate button. */
+@Composable
+private fun OlderFormat(text: String, action: String?, onAction: () -> Unit) {
+    Spacer(Modifier.height(10.dp))
+    GlassCard(padding = PaddingValues(14.dp)) {
+        Meta(text)
+        if (action != null) {
+            Spacer(Modifier.height(8.dp))
+            Btn(action, onAction, kind = BtnKind.Tint, icon = Ic.spark)
+        }
     }
 }
 
 @Composable
 private fun MeetingDetail(
     app: WhisperAshApp, context: Context, m: Meeting, progress: String?,
+    /** Diaries "Add more"; gets the title saver to run first. */
+    onAddMore: (saveTitle: () -> Unit) -> Unit,
     onBack: () -> Unit, onChanged: () -> Unit, onDeleted: () -> Unit,
 ) {
-    var title by remember(m.id, m.updatedMs) { mutableStateOf(m.title) }
+    // A diary title shows without its date (the date is on the line below).
+    val shownTitle = if (m.kind.isDiary) DiaryText.displayTitle(m.title) else m.title
+    var title by remember(m.id, m.updatedMs) { mutableStateOf(shownTitle) }
     var confirmDelete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    val edited = title.isNotBlank() && title != m.title
+    var transcriptOpen by remember { mutableStateOf(false) }
+    // Meetings: Key points (default when there are some) and Summary tabs.
+    val hasKeyPoints = m.keyPoints.isNotBlank()
+    var tab by remember(m.id, hasKeyPoints) { mutableStateOf(if (hasKeyPoints) "keyPoints" else "summary") }
+    val edited = title.isNotBlank() && title.trim() != shownTitle.trim()
     fun saveTitle() {
         if (!edited) return
         val cur = app.db.meeting(m.id) ?: return
@@ -284,17 +343,29 @@ private fun MeetingDetail(
         app.sync.requestSync(SyncClient.Reason.CHANGE)
         onChanged()
     }
-    val shown = m.copy(title = title)
-    val canRetry = progress == null && m.status != "recording" && m.audioPath?.let { java.io.File(it).exists() } == true
+    val shown = m.copy(title = title.ifBlank { m.kind.defaultTitle(m.createdMs) })
+    val canRegenerate = progress == null && m.status == "done" && m.transcript.isNotBlank()
+    fun regenerate() {
+        saveTitle()
+        MeetingRecorderService.send(context, MeetingRecorderService.ACTION_REGENERATE, m.id, kind = m.kind)
+    }
+    val canRetry = progress == null && m.status != "recording" && (m.audioPath?.let { java.io.File(it).exists() } == true ||
+        (m.kind.isDiary && DiaryAdd.hasPending(context.filesDir, m)))
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter).padding(bottom = bottomClearance())) {
         BackBar(m.kind.section, { saveTitle(); onBack() }) {
             statusChip(m, progress)?.let { (t, tone) -> Chip(t, tone) }
+            // The transcript is a tap away: the entry (or the notes) is what this screen is for.
+            if (m.transcript.isNotBlank() && !edited) { Spacer(Modifier.width(8.dp)); Btn("Transcript", { transcriptOpen = true }, kind = BtnKind.Glass, icon = Ic.note) }
             if (edited) { Spacer(Modifier.width(8.dp)); Btn("Save", { saveTitle() }, kind = BtnKind.Tint, icon = Ic.check) }
         }
         BasicTextField(title, { title = it }, Modifier.fillMaxWidth(), textStyle = G.EntryTitle,
-            cursorBrush = SolidColor(G.Accent))
-        Meta(MeetingText.metaLine(m), Modifier.padding(top = 4.dp))
+            cursorBrush = SolidColor(G.Accent), decorationBox = { field ->
+                if (title.isEmpty() && m.kind.isDiary) Text("Untitled entry", style = G.EntryTitle.copy(color = G.Ink3))
+                field()
+            })
+        if (m.kind.isDiary) DiaryMetaRow(m, Modifier.padding(top = 6.dp))
+        else Meta(MeetingText.metaLine(m), Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(12.dp))
 
         if (progress != null) {
@@ -329,6 +400,7 @@ private fun MeetingDetail(
                 saveTitle()
                 MeetingRecorderService.send(context, MeetingRecorderService.ACTION_RETRY, m.id, fresh = false)
             }, kind = BtnKind.Primary, icon = Ic.redo)
+            if (DiaryAdd.canAdd(m, progress)) Btn("Add more", { onAddMore { saveTitle() } }, kind = BtnKind.Tint, icon = Ic.mic)
             Spacer(Modifier.weight(1f))
             if (m.transcript.isNotBlank()) {
                 RoundGlass(Ic.copy, "Copy", {
@@ -349,10 +421,16 @@ private fun MeetingDetail(
         if (menu) GlassSheet(title.ifBlank { m.kind.defaultTitle(m.createdMs) }, { menu = false }) {
             // Hidden when the recording is no longer on this phone.
             val retranscribeLabel = if (m.kind.isDiary) "Re-transcribe (better model)" else "Re-transcribe with Gemini 3.6 Flash"
-            if (progress == null && Retranscribe.canRun(m.audioPath)) SheetRow(retranscribeLabel, Ic.spark, Tone.Ai,
+            val canRetranscribe = if (m.kind.isDiary) DiaryAdd.canRetranscribe(context.filesDir, m) else Retranscribe.canRun(m.audioPath)
+            if (progress == null && canRetranscribe) SheetRow(retranscribeLabel, Ic.spark, Tone.Ai,
                 sub = "${GeminiMeetingClient.BETTER_LABEL}. The current transcript is kept for Undo.") {
                 menu = false; saveTitle()
                 MeetingRecorderService.send(context, MeetingRecorderService.ACTION_RETRY, m.id, fresh = true, better = true)
+            }
+            if (canRegenerate) SheetRow(if (m.kind.isDiary) "Regenerate entry" else "Regenerate key points", Ic.spark, Tone.Ai,
+                sub = if (m.kind.isDiary) "Write the entry again from the transcript, with key points, what happened, thoughts and to-dos"
+                    else "Write the key points and summary again from the transcript") {
+                menu = false; regenerate()
             }
             if (m.prevTranscript != null) SheetRow("Restore previous transcript", Ic.undo, sub = "The text from before the re-transcribe") {
                 menu = false; app.db.restoreMeeting(m.id); app.sync.requestSync(SyncClient.Reason.CHANGE); onChanged()
@@ -376,20 +454,42 @@ private fun MeetingDetail(
             }
         }
 
-        if (m.summary.isNotBlank()) {
-            SectionTitle("Summary")
-            GlassCard(fill = G.TintTeal) {
-                AiLabel("Written by AI from the transcript")
+        if (m.kind.isDiary) {
+            if (m.summary.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                SelectionContainer { Text(m.summary.trim(), style = G.Body) }
+                GlassCard(fill = G.TintTeal) {
+                    AiLabel("Written by AI from what you said")
+                    Spacer(Modifier.height(12.dp))
+                    NotesMarkdown(m.summary.trim(), sectionIcons = true)
+                }
+                if (canRegenerate && !DiaryText.isSectioned(m.summary)) OlderFormat(
+                    "This entry was written before the detailed format.", "Regenerate entry") { regenerate() }
             }
+        } else if (m.summary.isNotBlank() || hasKeyPoints) {
+            Spacer(Modifier.height(8.dp))
+            Segmented(listOf("keyPoints" to "Key points", "summary" to "Summary"), tab, { tab = it })
+            Spacer(Modifier.height(10.dp))
+            if (tab == "keyPoints" && hasKeyPoints) GlassCard(fill = G.TintTeal) {
+                AiLabel("Written by AI from the transcript")
+                Spacer(Modifier.height(12.dp))
+                NotesMarkdown(m.keyPoints.trim(), sectionIcons = false)
+            } else if (tab == "keyPoints") {
+                OlderFormat(
+                    if (m.summary.isNotBlank()) "This meeting was saved before detailed key points existed. Its earlier summary is on the Summary tab."
+                    else "No key points yet.",
+                    if (canRegenerate) "Regenerate key points" else null,
+                ) { regenerate() }
+            } else if (m.summary.isNotBlank()) {
+                GlassCard(fill = G.TintTeal) {
+                    AiLabel("Written by AI from the transcript")
+                    Spacer(Modifier.height(12.dp))
+                    NotesMarkdown(DiaryLook.meetingSummaryMarkdown(m.summary), sectionIcons = false)
+                }
+                if (!hasKeyPoints && canRegenerate) OlderFormat(
+                    "Want the detailed key points and a fresh summary for this older meeting?", "Regenerate key points") { regenerate() }
+            } else Meta("No summary yet.")
         }
-        if (m.transcript.isNotBlank()) {
-            SectionTitle("Transcript")
-            GlassCard {
-                SelectionContainer { Text(m.transcript, style = G.Body.copy(color = G.Ink2)) }
-            }
-        }
+        if (transcriptOpen) TranscriptSheet("Transcript", m.transcript) { transcriptOpen = false }
         if (m.status == "done" && m.audioPath != null) {
             Meta("The recording stays on this phone so you can redo the transcript. The transcript and summary sync with your account.",
                 Modifier.padding(top = 12.dp))
