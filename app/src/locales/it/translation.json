@@ -1489,7 +1489,8 @@
         "0": "Disattivato",
         "10": "10 secondi",
         "60": "1 minuto",
-        "900": "15 minuti"
+        "900": "15 minuti",
+        "604800": "Sempre (mentre uso il PC)"
       }
     }
   },

@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import com.whisperash.android.ApiException
 import com.whisperash.android.BuildConfig
 import com.whisperash.android.MainActivity
+import com.whisperash.android.GeminiLiveSession
 import com.whisperash.android.MicRecorder
 import com.whisperash.android.NoSpeechException
 import com.whisperash.android.Prompts
@@ -59,6 +60,7 @@ class WhisperAshIme : InputMethodService() {
     private val main = Handler(Looper.getMainLooper())
     private var state = State.IDLE
     private var recorder: MicRecorder? = null
+    private var live: GeminiLiveSession? = null
     private var job: Job? = null
     private var downAt = 0L
     private var startedThisTouch = false
@@ -97,6 +99,7 @@ class WhisperAshIme : InputMethodService() {
     override fun onDestroy() {
         debugReceiver?.let { unregisterReceiver(it) }
         recorder?.cancel()
+        live?.close()
         super.onDestroy()
     }
 
@@ -527,7 +530,10 @@ class WhisperAshIme : InputMethodService() {
 
     private fun startRecording() {
         targetPkg = currentInputEditorInfo?.packageName
-        val r = MicRecorder(cacheDir)
+        // Gemini engine: transcribes while you speak, so the text is ready about half a second after you stop.
+        val gemini = app.geminiEngineTarget()
+        val session = gemini?.let { GeminiLiveSession(app.http, it) }
+        val r = MicRecorder(cacheDir, onPcm = session?.let { it::feed })
         try {
             r.start()
         } catch (e: Exception) {
@@ -540,7 +546,9 @@ class WhisperAshIme : InputMethodService() {
         cancelKey.visibility = View.VISIBLE
         setUndo(null)
         haptic(mic)
-        app.scope.launch { app.groq.warmUp() }
+        live = session
+        app.scope.launch { session?.open(app.db.dictionary()) }
+        app.scope.launch { if (session != null) app.gemini.warmUp() else app.groq.warmUp() }
         main.post(ticker)
     }
 
@@ -548,6 +556,8 @@ class WhisperAshIme : InputMethodService() {
         if (state != State.RECORDING) return
         recorder?.cancel()
         recorder = null
+        live?.close()
+        live = null
         state = State.IDLE
         refreshIdleStatus()
         status.text = "Cancelled"
@@ -556,12 +566,14 @@ class WhisperAshIme : InputMethodService() {
     private fun stopAndProcess() {
         val r = recorder ?: return
         recorder = null
+        val session = live
+        live = null
         val stopAt = System.currentTimeMillis()
         haptic(mic)
-        runPipeline(stopAt) { r.stop() }
+        runPipeline(stopAt, session) { r.stop() }
     }
 
-    private fun runPipeline(stopAt: Long, source: () -> Recording) {
+    private fun runPipeline(stopAt: Long, session: GeminiLiveSession? = null, source: () -> Recording) {
         state = State.PROCESSING
         mic.mode = MicButton.Mode.BUSY
         cancelKey.visibility = View.INVISIBLE
@@ -570,7 +582,7 @@ class WhisperAshIme : InputMethodService() {
         job = app.scope.launch {
             try {
                 val rec = source()
-                val result = app.engine.process(rec, pkg, stopAt, keepAudio = true) { stage ->
+                val result = app.engine.process(rec, pkg, stopAt, keepAudio = true, live = session) { stage ->
                     main.post { if (state == State.PROCESSING) status.text = stage }
                 }
                 val insertedAt = withContext(Dispatchers.Main) {
@@ -585,6 +597,7 @@ class WhisperAshIme : InputMethodService() {
                 if (BuildConfig.DEBUG) Log.i(TAG, "RESULT " + org.json.JSONObject().put("text", result.text)
                     .put("raw", result.rawText).put("timings", result.timings).put("pkg", pkg ?: "").toString())
             } catch (e: Exception) {
+                session?.close()
                 val msg = when (e) {
                     is NoSpeechException -> "Didn't catch any speech. Try again."
                     is ApiException -> e.message ?: "Transcription failed"

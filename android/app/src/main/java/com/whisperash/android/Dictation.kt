@@ -20,14 +20,14 @@ data class DictationResult(
 class NoSpeechException : Exception("No speech heard")
 
 /**
- * The hot path: recording -> Groq Whisper (Gemini backup) -> Groq cleanup (qwen, then gpt-oss-20b)
- * -> text. Everything else (history, usage, sync) happens after the text is back.
+ * The hot path: Gemini Live while recording, else recording -> Groq Whisper -> Gemini -> Deepgram, then
+ * cleanup (Gemini Flash-Lite, or Groq qwen, then gpt-oss-20b) -> text. Everything else (history, usage, sync) happens after the text is back.
  */
 class DictationEngine(private val app: WhisperAshApp) {
 
     fun process(
         rec: Recording, targetPkg: String?, stopAt: Long, cleanupModelOverride: String? = null, sttOverride: String? = null,
-        skipCleanup: Boolean = false, keepAudio: Boolean = false, onStage: (String) -> Unit = {},
+        skipCleanup: Boolean = false, keepAudio: Boolean = false, live: GeminiLiveSession? = null, onStage: (String) -> Unit = {},
     ): DictationResult {
         val s = app.settings
         val t = JSONObject()
@@ -48,9 +48,13 @@ class DictationEngine(private val app: WhisperAshApp) {
             // ---- speech to text ----
             val sttStart = System.currentTimeMillis()
             var note: String? = null
-            // Gemini engine (the default, own Gemini key only): gemini-transcribe-1 first; any failure uses Groq below.
+            // Gemini engine (the default, own Gemini key only): the live transcript, or gemini-transcribe-1 for a
+            // recording that was not streamed; any failure uses Groq below (faster than Gemini on the whole file).
             val geminiEngine = if (sttOverride == null) app.geminiEngineTarget() else null
-            val viaGemini: SttResult? = geminiEngine?.let { g ->
+            val viaGemini: SttResult? = if (live != null) {
+                live.finish()?.ifBlank { null }?.let { SttResult(it, null, 0.0, GeminiLiveSession.MODEL, "gemini") }
+                    .also { if (it == null) note = "Gemini failed; Groq used" }
+            } else geminiEngine?.let { g ->
                 try {
                     app.gemini.transcribe(rec.file, rec.mime, language, dictionary, GeminiClient.TRANSCRIBE_MODEL, "verbatim", g)
                 } catch (e: Exception) {
@@ -72,15 +76,19 @@ class DictationEngine(private val app: WhisperAshApp) {
                     r
                 }
             } catch (e: ApiException) {
-                // A refused own Groq key (401) or a busy/failing service falls back to Gemini; the account's
+                // A refused own Groq key (401) or a busy/failing service falls back to Gemini, then Deepgram; the account's
                 // own answers (limit reached, paused, signed out) are shown as they are.
-                val ownKeyRefused = e.provider == "Groq" && e.status == 401 && e.code != "not_set_up"
+                val ownKeyRefused = e.provider == "Groq" && (e.status == 401 || e.status == 403) && e.code != "not_set_up"
                 if ((e.provider == "Groq" || e.provider == "WhisperAsh") && !e.final && s.geminiBackup &&
                     app.gemini.available() && (e.retryable || ownKeyRefused)) {
                     Log.w(TAG, "Groq STT failed (${e.status}), using Gemini backup")
                     note = "Groq failed (${e.status}); Gemini backup used"
-                    app.gemini.transcribe(rec.file, rec.mime, language, dictionary)
-                } else throw e
+                    try {
+                        app.gemini.transcribe(rec.file, rec.mime, language, dictionary)
+                    } catch (g: ApiException) {
+                        deepgramBackup(rec, dictionary, g).also { note = "Groq and Gemini failed; Deepgram used" }
+                    }
+                } else deepgramBackup(rec, dictionary, e).also { note = "${e.provider} failed (${e.status}); Deepgram used" }
             }
             t.put("stt_ms", System.currentTimeMillis() - sttStart)
             t.put("stt_provider", stt.provider)
@@ -166,7 +174,21 @@ class DictationEngine(private val app: WhisperAshApp) {
             val kept = if (keepAudio) RecordingStore.keep(app.filesDir, rec.file) else null
             return DictationResult(text, raw, stt.provider, stt.model, cleanupModel, t, note, kept)
         } finally {
+            live?.close()
             rec.file.delete()   // no-op when it was kept (moved)
+        }
+    }
+
+    /** The last engine, when the user saved a Deepgram key; otherwise the error stands. */
+    private fun deepgramBackup(rec: Recording, dictionary: List<String>, error: ApiException): SttResult {
+        val target = app.deepgramDictationTarget()
+        if (error.final || target == null) throw error
+        Log.w(TAG, "${error.provider} STT failed (${error.status}), using Deepgram backup")
+        return try {
+            app.deepgram.transcribe(target, rec.file, rec.mime, dictionary)
+        } catch (e: ApiException) {
+            Log.w(TAG, "Deepgram backup failed: ${e.message}")
+            throw error
         }
     }
 
@@ -217,6 +239,7 @@ class DictationEngine(private val app: WhisperAshApp) {
     }
 
     private fun settingsAllowGemini() = app.settings.geminiBackup && app.gemini.available()
+    private fun hasBackup() = settingsAllowGemini() || app.deepgramDictationTarget() != null
 
     /** One Groq request, checked; a broken result is redone without the example (large-v3, then Turbo). */
     private fun guardedOnce(
@@ -226,7 +249,8 @@ class DictationEngine(private val app: WhisperAshApp) {
         val first: String? = try {
             app.groq.transcribe(file, mime, model, lang, prompt).text.trim().also { app.db.recordUsage("stt", seconds, 0, model) }
         } catch (e: ApiException) {
-            if (label == "whole" || e.status == 401 || e.final) throw e
+            // A Groq that refuses or does not answer would only waste more uploads: the backups take over.
+            if (label == "whole" || e.status == 401 || e.final || (hasBackup() && (e.retryable || e.status == 403))) throw e
             null
         }
         val check = if (first == null) TranscriptGuard.Check(true, "request_failed") else TranscriptGuard.check(first, seconds, prompt)

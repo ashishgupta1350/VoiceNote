@@ -123,8 +123,23 @@ fun pcmToShorts(bytes: ByteArray, len: Int = bytes.size): ShortArray {
     return out
 }
 
-/** Mic capture on its own thread; level() feeds the keyboard's ring. */
-class MicRecorder(private val cacheDir: File, private val maxMs: Long = MAX_MS) {
+/** Pauses other apps' music while the mic is on (it would be transcribed too); they resume by themselves after. */
+private class MusicPause {
+    private val manager = WhisperAshApp.instance.getSystemService(android.media.AudioManager::class.java)
+    private val request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+        .setAudioAttributes(
+            android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        ).build()
+
+    fun start() { manager.requestAudioFocus(request) }
+    fun end() { manager.abandonAudioFocusRequest(request) }
+}
+
+/** Mic capture on its own thread; level() feeds the keyboard's ring. [onPcm] gets every chunk as it is recorded. */
+class MicRecorder(
+    private val cacheDir: File, private val maxMs: Long = MAX_MS, private val onPcm: ((ByteArray, Int) -> Unit)? = null,
+) {
     @Volatile private var running = false
     @Volatile var level = 0.0
         private set
@@ -140,15 +155,23 @@ class MicRecorder(private val cacheDir: File, private val maxMs: Long = MAX_MS) 
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf * 2, 8_000)
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf * 2, 32_000) // 1 s: holds the first words while the encoder opens
         )
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
             throw IllegalStateException("Microphone is busy or not allowed")
         }
         val file = File(cacheDir, "dictation-${System.currentTimeMillis()}.m4a")
-        val enc = AacEncoder(rate, file)
-        rec.startRecording()
+        val music = MusicPause()
+        val enc = try {
+            music.start()
+            rec.startRecording()
+            AacEncoder(rate, file)
+        } catch (e: Exception) {
+            rec.release()
+            music.end()
+            throw e
+        }
         running = true
         startedAt = System.currentTimeMillis()
         result = null
@@ -162,6 +185,7 @@ class MicRecorder(private val cacheDir: File, private val maxMs: Long = MAX_MS) 
                     val n = rec.read(buf, 0, buf.size)
                     if (n > 0) {
                         pcmOut.write(buf, 0, n)
+                        onPcm?.invoke(buf, n)
                         meter.add(buf, n)
                         level = meter.lastLevel
                         enc.feed(buf, n)
@@ -177,6 +201,7 @@ class MicRecorder(private val cacheDir: File, private val maxMs: Long = MAX_MS) 
                 enc.abort()
             } finally {
                 rec.release()
+                music.end()
                 level = 0.0
             }
         }, "whisperash-mic").apply { priority = Thread.MAX_PRIORITY; start() }

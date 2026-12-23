@@ -289,7 +289,8 @@ function readNumber(key: string, fallback: number): number {
 
 // Durations offered by the mic warm-hold select; unknown values snap to 0 (off)
 // so a hand-edited localStorage entry can never hold the mic open indefinitely.
-export const MIC_WARM_HOLD_CHOICES = [0, 10, 60, 900] as const;
+// 604800 is "Always": audioManager's MIC_HOLD_ALWAYS_SECONDS also opens the mic ahead of the first press.
+export const MIC_WARM_HOLD_CHOICES = [0, 10, 60, 900, 604800] as const;
 
 function snapMicWarmHold(value: number): number {
   return (MIC_WARM_HOLD_CHOICES as readonly number[]).includes(value) ? value : 0;
@@ -1955,7 +1956,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   dataRetentionEnabled: readBoolean("dataRetentionEnabled", true),
   saveDiscardedTranscriptions: readBoolean("saveDiscardedTranscriptions", false),
   audioCuesEnabled: readBoolean("audioCuesEnabled", true),
-  pauseMediaOnDictation: readBoolean("pauseMediaOnDictation", false),
+  pauseMediaOnDictation: readBoolean("pauseMediaOnDictation", true),
   floatingIconAutoHide: readBoolean("floatingIconAutoHide", false),
   startMinimized: readBoolean("startMinimized", false),
   notificationsEnabled: readBoolean("notificationsEnabled", true),

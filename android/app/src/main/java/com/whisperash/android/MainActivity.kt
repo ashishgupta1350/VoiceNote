@@ -511,7 +511,7 @@ class MainActivity : ComponentActivity() {
                         app.useAccount() -> "Your WhisperAsh account runs on Groq. To use Gemini, choose My own keys below and add your Gemini key."
                         s.dictationEngine == Settings.ENGINE_GROQ -> "Fast: Groq Whisper and Groq cleanup, about 1 s."
                         !geminiKey -> "Gemini: add your Gemini key below. Until then dictation uses Groq."
-                        else -> "Gemini Transcribe 1 with your words, then Gemini 3.5 Flash-Lite cleanup. Most accurate, about 2–3 s. If Gemini fails, Groq takes over."
+                        else -> "Gemini transcribes while you speak, with your words, then Gemini 3.5 Flash-Lite cleans up. Most accurate, about 1.5 s. If Gemini fails, Groq takes over."
                     } + " Synced with your PC.",
                     Modifier.padding(top = 8.dp),
                 )
@@ -530,7 +530,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(10.dp))
                     KeyField("Groq API key", SecureStore.GROQ_KEY, "Free key: console.groq.com → API Keys. Used for Whisper and cleanup.") { r++ }
                     KeyField("Gemini API key", SecureStore.GEMINI_KEY, "Free key: aistudio.google.com/apikey. Used by the Gemini engine and as the backup when Groq fails.") { r++ }
-                    KeyField("Deepgram key", SecureStore.DEEPGRAM_KEY, "Optional, for meetings: Gemini transcribes them first, then Deepgram, then Groq. A key saved here is used for meetings even when you dictate with the WhisperAsh account.") { r++ }
+                    KeyField("Deepgram key", SecureStore.DEEPGRAM_KEY, "Optional. Backs up dictation when Groq and Gemini both fail, and transcribes meetings when Gemini can't. A key saved here is used even when you dictate with the WhisperAsh account.") { r++ }
                     val u = remember(v) { usageSummary(app.db) }
                     Meta("Groq free tier left today: about %,d words · %,d this month (this phone only).".format(u.leftToday, u.leftMonth), Modifier.padding(top = 4.dp))
                 }

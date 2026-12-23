@@ -18,6 +18,12 @@ const MAX_CUSTOM_VOCABULARY = 100;
 // speech frames sit above ~0.0105, so only a frame at this level is a new
 // utterance rather than the tail of a turn the server already closed.
 const TURN_REOPEN_RMS = 0.012;
+// WhisperAsh: quiet mics speak at 0.003-0.010 too (localSpeechGate.js), so sound at this level near
+// or after a closed turn may be a last word the server has yet to answer. It does so 0.2-0.5 s after
+// audioStreamEnd, or stays silent when it heard no speech.
+const QUIET_SPEECH_RMS = 0.003;
+const TURN_CLOSE_LAG_MS = 300;
+const LATE_ANSWER_MS = 800;
 const GEMINI_LIVE_MODEL = "gemini-3.5-transcribe-live";
 
 function resolveGeminiLiveModel({ model, mode } = {}) {
@@ -92,6 +98,9 @@ class GeminiLiveStreaming {
     this._audioStreamEndSentAt = null;
     this._turnEnded = false;
     this._turnEndResolve = null;
+    this._turnEndedAt = 0;
+    this._lastSoundAt = 0;
+    this._lateAnswerResolve = null;
   }
 
   // Starts buffering audio before the socket exists, covering the token fetch
@@ -168,6 +177,9 @@ class GeminiLiveStreaming {
     this._connectionLossNotified = false;
     this._audioStreamEndSentAt = null;
     this._turnEnded = false;
+    this.finalTimedOut = false;
+    this._turnEndedAt = 0;
+    this._lastSoundAt = 0;
 
     try {
       await this._openSocket(options);
@@ -227,6 +239,7 @@ class GeminiLiveStreaming {
           reason: reason?.toString() || "",
           wasActive,
         });
+        if (wasActive && (!this._turnEnded || this._lateAnswerResolve)) this.finalTimedOut = true;
         this._resolveTurnEnd();
         this.cleanup();
         if (!wasActive) {
@@ -261,6 +274,7 @@ class GeminiLiveStreaming {
       const partial = serverContent.interimInputTranscription?.text;
       if (partial) {
         this._turnEnded = false;
+        this._lateAnswerResolve?.();
         this.openTurnPartial = partial;
         this.onPartialTranscript?.(partial);
       }
@@ -324,6 +338,8 @@ class GeminiLiveStreaming {
 
   _resolveTurnEnd() {
     this._turnEnded = true;
+    this._turnEndedAt = Date.now();
+    this._lateAnswerResolve?.();
     this._turnEndResolve?.();
     this._turnEndResolve = null;
   }
@@ -377,7 +393,9 @@ class GeminiLiveStreaming {
       })
     );
     this.audioBytesSent += pcmBuffer.length;
-    if (this._turnEnded && computePcm16Rms(pcmBuffer) >= TURN_REOPEN_RMS) this._turnEnded = false;
+    const rms = computePcm16Rms(pcmBuffer);
+    if (rms >= QUIET_SPEECH_RMS) this._lastSoundAt = Date.now();
+    if (this._turnEnded && rms >= TURN_REOPEN_RMS) this._turnEnded = false;
   }
 
   sendAudio(pcmBuffer) {
@@ -443,6 +461,10 @@ class GeminiLiveStreaming {
     if (closeStream && this.ws.readyState === WebSocket.OPEN && this.audioBytesSent > 0) {
       this.finalize();
       if (!this._turnEnded) await this._awaitTurnEnd();
+      if (this._lastWordsMayBeMissing()) {
+        await this._awaitLateAnswer();
+        if (!this._turnEnded) await this._awaitTurnEnd();
+      }
     }
 
     const result = this._takeTranscript();
@@ -455,7 +477,10 @@ class GeminiLiveStreaming {
   // gets here, so the budget runs from audioStreamEnd, not from this call.
   async _awaitTurnEnd() {
     const remaining = DISCONNECT_TIMEOUT_MS - (Date.now() - this._audioStreamEndSentAt);
-    if (remaining <= 0) return;
+    if (remaining <= 0) {
+      this.finalTimedOut = true;
+      return;
+    }
     let timeoutId;
     await Promise.race([
       new Promise((resolve) => {
@@ -463,6 +488,7 @@ class GeminiLiveStreaming {
       }),
       new Promise((resolve) => {
         timeoutId = setTimeout(() => {
+          this.finalTimedOut = true;
           debugLogger.debug("Gemini Live final transcript timeout, using accumulated text");
           resolve();
         }, remaining);
@@ -470,6 +496,36 @@ class GeminiLiveStreaming {
     ]);
     clearTimeout(timeoutId);
     this._turnEndResolve = null;
+  }
+
+  // The turn closed, but with sound too close to that (or after it) to have been part of it.
+  _lastWordsMayBeMissing() {
+    return (
+      this._turnEnded &&
+      !this.finalTimedOut &&
+      this._lastSoundAt > this._turnEndedAt - TURN_CLOSE_LAG_MS &&
+      this._turnEndedAt < this._audioStreamEndSentAt + TURN_CLOSE_LAG_MS / 2
+    );
+  }
+
+  // The pong shows the server has received everything, so the silence after it is an answer.
+  async _awaitLateAnswer() {
+    const socket = this.ws;
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    const timers = [];
+    await new Promise((resolve) => {
+      this._lateAnswerResolve = resolve;
+      timers.push(
+        setTimeout(() => {
+          this.finalTimedOut = true;
+          resolve();
+        }, DISCONNECT_TIMEOUT_MS)
+      );
+      socket.once("pong", () => timers.push(setTimeout(resolve, LATE_ANSWER_MS)));
+      socket.ping();
+    });
+    timers.forEach(clearTimeout);
+    this._lateAnswerResolve = null;
   }
 
   _takeTranscript() {

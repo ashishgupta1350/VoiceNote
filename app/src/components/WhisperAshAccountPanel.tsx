@@ -315,7 +315,7 @@ export default function WhisperAshAccountPanel() {
 
       <SectionHeader
         title="Dictation engine"
-        description="Gemini (default): Gemini Transcribe 1 with your dictionary, then cleanup on Gemini 3.5 Flash-Lite. Most accurate, about 2–3 s. Fast: Groq Whisper and Groq cleanup, about 1 s. If Gemini is busy or fails, that dictation uses Groq. Synced with your phone."
+        description="Gemini (default): Gemini transcribes while you speak, with your dictionary, then cleanup on Gemini 3.5 Flash-Lite. Most accurate, about 1.5 s. Fast: Groq Whisper and Groq cleanup, about 1 s. If Gemini is busy or fails, that dictation uses Groq. Synced with your phone."
       />
       <SettingsPanel>
         <SettingsPanelRow>
@@ -326,7 +326,7 @@ export default function WhisperAshAccountPanel() {
                 ? "Your WhisperAsh account runs on Groq. To use Gemini, choose My own keys under Speech engine."
                 : engine === "gemini"
                   ? geminiSaved
-                    ? "Gemini, with Groq as the fallback"
+                    ? "Gemini, with Groq and Deepgram as fallbacks"
                     : "Gemini: add your Gemini key below. Until then dictation uses Groq."
                   : "Fast (Groq)"
             }
@@ -511,7 +511,7 @@ export default function WhisperAshAccountPanel() {
       {!account ? (
         <>
           <SectionHeader
-            title="Meeting backup (Deepgram)"
+            title="Backup (Deepgram)"
             description="Record meeting uses Gemini (the key under Dictation engine). Stored only on this PC, encrypted."
           />
           <SettingsPanel>
@@ -520,8 +520,8 @@ export default function WhisperAshAccountPanel() {
                 label="Deepgram API key"
                 description={
                   deepgramSaved
-                    ? "Saved: Record meeting falls back to Deepgram (with speakers) if Gemini fails."
-                    : "Optional, for Record meeting: the backup after Gemini. Key: console.deepgram.com."
+                    ? "Saved: dictation and Record meeting fall back to Deepgram if Gemini also fails."
+                    : "Optional: the backup after Gemini, for dictation and Record meeting. Key: console.deepgram.com."
                 }
               >
                 <div className="flex gap-2">

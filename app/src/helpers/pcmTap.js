@@ -14,10 +14,36 @@ const COVERAGE_TOLERANCE_MS = 100;
 // after stop. Reuses the preview worklet processor. Build it before the mic
 // opens so the graph is already rendering when attach() runs beside
 // recorder.start(); stop() yields null for anything the copy cannot vouch for.
+// WhisperAsh: a capture graph kept between recordings. Building one takes 0.1-0.9 s, which an
+// already-open mic would spend losing the first words. Keep the default output: with
+// sinkId "none" Chromium renders slow and loses ~1.5 s of audio every 40 s.
+export class WarmTapGraph {
+  constructor(workletUrl) {
+    this.context = new AudioContext({ sampleRate: SAMPLE_RATE });
+    this.ready = this.context.audioWorklet.addModule(workletUrl);
+    this.ready.catch(() => {}); // each tap reports its own failure
+    this.setActive(true);
+  }
+
+  setActive(active) {
+    if (this.context.state === "closed") return;
+    (active ? this.context.resume() : this.context.suspend()).catch(() => {});
+  }
+
+  close() {
+    if (this.context.state !== "closed") this.context.close().catch(() => {});
+  }
+}
+
 export class PcmTap {
   constructor(
     workletUrl,
-    { maxSamples = SAMPLE_RATE * MAX_SECONDS, now = () => performance.now() } = {}
+    {
+      maxSamples = SAMPLE_RATE * MAX_SECONDS,
+      now = () => performance.now(),
+      graph = null,
+      toleranceMs = COVERAGE_TOLERANCE_MS,
+    } = {}
   ) {
     this._chunks = [];
     this._samples = 0;
@@ -28,11 +54,13 @@ export class PcmTap {
     this._node = null;
     this._source = null;
     this._flushResolve = null;
-    this._context = new AudioContext({ sampleRate: SAMPLE_RATE });
+    this._onSamples = null;
+    this._graph = graph;
+    this._toleranceMs = toleranceMs;
+    this._context = graph?.context ?? new AudioContext({ sampleRate: SAMPLE_RATE });
     // Not awaited: resume() can hang when the output device is wedged.
     if (this._context.state === "suspended") this._context.resume().catch(() => {});
-    this._ready = this._context.audioWorklet
-      .addModule(workletUrl)
+    this._ready = (graph?.ready ?? this._context.audioWorklet.addModule(workletUrl))
       .then(() => {
         // Mono like FFmpeg's -ac 1, so a stereo device with one live channel
         // decodes the same either way.
@@ -62,6 +90,13 @@ export class PcmTap {
       return;
     }
     this._chunks.push(chunk);
+    this._onSamples?.(chunk);
+  }
+
+  // Hands over everything captured so far, then each new chunk as it arrives.
+  forward(onSamples) {
+    this._chunks.forEach(onSamples);
+    this._onSamples = onSamples;
   }
 
   // Feeds the recorder's stream, or moves the tap onto a replacement mic.
@@ -93,7 +128,7 @@ export class PcmTap {
     const { _chunks: chunks, _samples: total, _dropped: dropped, _attachedAt: attachedAt } = this;
     const covered =
       attachedAt !== null &&
-      total >= ((this._now() - attachedAt - COVERAGE_TOLERANCE_MS) / 1000) * SAMPLE_RATE;
+      total >= ((this._now() - attachedAt - this._toleranceMs) / 1000) * SAMPLE_RATE;
     this.close();
     if (!flushed || dropped || !covered || total === 0) return null;
     const samples = new Int16Array(total);
@@ -110,6 +145,6 @@ export class PcmTap {
     this._samples = 0;
     this._node?.disconnect();
     this._source?.disconnect();
-    this._context.close().catch(() => {});
+    if (!this._graph) this._context.close().catch(() => {});
   }
 }

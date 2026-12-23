@@ -625,3 +625,59 @@ test("an unexpected close hands the transcript over and reports the loss once", 
     }
   );
 });
+
+// WhisperAsh: a short last word from a quiet mic, spoken after a pause and released at once.
+const QUIET_FRAME = Buffer.alloc(1600);
+for (let i = 0; i < QUIET_FRAME.length; i += 2) QUIET_FRAME.writeInt16LE(i % 4 ? 200 : -200, i);
+
+async function stopAfterClosedTurn(frame, answer) {
+  let outcome;
+  await withServer(
+    async ({ streaming }) => {
+      await streaming.connect({ token: "key", mode: "byok" });
+      streaming.sendAudio(LOUD_FRAME);
+      while (!streaming._turnEnded) await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      streaming.sendAudio(frame);
+      const startedAt = Date.now();
+      const { text } = await streaming.disconnect(true);
+      outcome = { text, waitedMs: Date.now() - startedAt, timedOut: streaming.finalTimedOut };
+    },
+    (socket, message) => {
+      const send = (body) => socket.send(JSON.stringify(body));
+      if (message.setup) return send({ setupComplete: {} });
+      if (message.realtimeInput?.audioStreamEnd) return answer?.(socket, send);
+      if (message.realtimeInput?.audio.data === LOUD_FRAME.toString("base64")) {
+        // The real server closes a turn only after a stretch of silence.
+        setTimeout(() => {
+          send({ serverContent: { inputTranscription: { text: "See you Tuesday." } } });
+          send({ serverContent: { generationComplete: true } });
+        }, 350);
+      }
+    }
+  );
+  return outcome;
+}
+
+test("quiet last words after a closed turn are waited for, and silence is not", async () => {
+  const late = await stopAfterClosedTurn(QUIET_FRAME, (_socket, send) => {
+    setTimeout(() => send({ serverContent: { interimInputTranscription: { text: "No" } } }), 100);
+    setTimeout(() => {
+      send({ serverContent: { inputTranscription: { text: "No, wait." } } });
+      send({ serverContent: { generationComplete: true } });
+    }, 300);
+  });
+  assert.equal(late.text, "See you Tuesday. No, wait.");
+  assert.equal(late.timedOut, false);
+
+  const noise = await stopAfterClosedTurn(QUIET_FRAME);
+  assert.equal(noise.text, "See you Tuesday.");
+  assert.equal(noise.timedOut, false, "the server heard no more speech");
+  assert.ok(noise.waitedMs < 2000);
+
+  const silent = await stopAfterClosedTurn(FRAME);
+  assert.ok(silent.waitedMs < 300, "nothing to wait for");
+
+  const lost = await stopAfterClosedTurn(QUIET_FRAME, (socket) => socket.terminate());
+  assert.equal(lost.timedOut, true, "a dropped connection is not a complete transcript");
+});

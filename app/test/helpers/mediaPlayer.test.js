@@ -26,6 +26,9 @@ test.afterEach(() => {
 // Records what the timeout branch does to it (kill / destroy).
 function createFakeChild() {
   const child = new EventEmitter();
+  child.written = [];
+  child.stdin = new EventEmitter();
+  child.stdin.write = (line) => child.written.push(line);
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
   child.stdoutDestroyed = false;
@@ -524,4 +527,48 @@ test("linux: toggle uses MPRIS PlayPause for every player, else playerctl play-p
   assert.deepEqual(playerctl.args, ["play-pause"]);
   playerctl.child.finish(0);
   assert.equal(await togglingAgain, true);
+});
+
+test("win32: a running helper pauses and resumes without a new PowerShell", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { mediaPlayer, calls } = loadMediaPlayer("win32");
+  const start = () => {
+    mediaPlayer.prewarm();
+    return calls.at(-1).child;
+  };
+
+  const helper = start();
+  mediaPlayer.prewarm();
+  assert.equal(calls.length, 1, "one helper at a time");
+  const pausing = mediaPlayer.pauseMedia();
+  await drain();
+  helper.stdout.emit("data", Buffer.from("\r\n")); // the warm-up's answer
+  helper.stdout.emit("data", Buffer.from("Chrome|Spot"));
+  helper.stdout.emit("data", Buffer.from("ify.exe\r\n"));
+  assert.equal(await pausing, true);
+
+  const resuming = mediaPlayer.resumeMedia();
+  await drain();
+  helper.stdout.emit("data", Buffer.from("Chrome|Spotify.exe\r\n"));
+  assert.equal(await resuming, true);
+  assert.deepEqual(helper.written, ["ready\n", "pause\n", "play Chrome|Spotify.exe\n"]);
+  assert.equal(await mediaPlayer.resumeMedia(), false, "nothing left to resume");
+
+  // Too slow: nothing is toggled blindly, and the next pause starts afresh.
+  const slow = mediaPlayer.pauseMedia();
+  await drain();
+  t.mock.timers.tick(10000);
+  assert.equal(await slow, false);
+  assert.ok(!calls.some((call) => /keybd_event/.test(String(call.args))));
+  const second = start();
+  assert.notEqual(second, helper);
+
+  // A helper that died hands over to the one-off script.
+  second.finish(1);
+  const oneOff = mediaPlayer.pauseMedia();
+  await drain();
+  const script = calls.at(-1);
+  assert.match(script.args[3], /TryPauseAsync/);
+  script.child.finish(0, "Chrome\n");
+  assert.equal(await oneOff, true);
 });

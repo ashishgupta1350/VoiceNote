@@ -168,6 +168,7 @@ const { TINFOIL_REALTIME_MODEL } = require("./tinfoilRealtimeStreaming");
 const { getTinfoilChatModels } = require("./tinfoilCatalog");
 const { transcribeWithTinfoil } = require("./tinfoilTranscription");
 const { transcribeWithGemini } = require("./geminiTranscription");
+const { transcribeWithDeepgram } = require("./deepgramTranscription");
 const AudioStorageManager = require("./audioStorage");
 const { SkillLibrary } = require("./skills/skillLibrary");
 const { registerSkillsIpc } = require("./skills/skillsIpc");
@@ -5848,6 +5849,9 @@ class IPCHandlers {
       })
     );
 
+    // WhisperAsh: a backup engine that hangs must not block the next one. Allows ~6 KB/s uploads.
+    const backupTimeoutMs = (audio) => 30000 + Math.ceil((audio?.byteLength || 0) / 6);
+
     // Gemini's Interactions API takes JSON with inline base64 audio, not
     // OpenAI-compatible multipart, so batch transcription is proxied through main.
     ipcMain.handle(
@@ -5865,9 +5869,31 @@ class IPCHandlers {
           mode,
           apiKey: viaAccount ? engine.token : this.environmentManager.getGeminiKey(),
           gateway: viaAccount ? { base: engine.base } : undefined,
+          signal: AbortSignal.timeout(backupTimeoutMs(audioBuffer)),
         });
       })
     );
+
+    // WhisperAsh: last dictation backup (your own Deepgram key), after Groq and Gemini.
+    ipcMain.handle(
+      "proxy-deepgram-transcription",
+      serializeIpcError(async (event, { audioBuffer, contentType, keyterms }) =>
+        transcribeWithDeepgram({
+          audioBuffer: Buffer.from(audioBuffer),
+          contentType,
+          keyterms,
+          apiKey: this.environmentManager.getDeepgramKey(),
+          signal: AbortSignal.timeout(backupTimeoutMs(audioBuffer)),
+        })
+      )
+    );
+
+    ipcMain.handle("get-system-idle-seconds", () => powerMonitor.getSystemIdleTime());
+
+    ipcMain.handle("whisperash-compress-wav", async (event, wavBuffer) => {
+      const { compressWavToOpus } = require("./ffmpegUtils");
+      return compressWavToOpus(Buffer.from(wavBuffer));
+    });
 
     ipcMain.handle("get-custom-transcription-key", async () => {
       return this.environmentManager.getCustomTranscriptionKey();
@@ -6988,8 +7014,11 @@ class IPCHandlers {
       return mediaPlayer.toggleMedia();
     });
 
+    ipcMain.handle("prewarm-media-control", () => require("./mediaPlayer").prewarm());
+
     ipcMain.handle("pause-media-playback", () => {
       const mediaPlayer = require("./mediaPlayer");
+      mediaPlayer.prewarm();
       return mediaPlayer.pauseMedia();
     });
 
@@ -13671,12 +13700,15 @@ class IPCHandlers {
       try {
         const model = this.geminiStreaming?.currentModel || GEMINI_LIVE_MODEL;
         const audioBytesSent = this.geminiStreaming?.audioBytesSent || 0;
+        const wasConnected = !!this.geminiStreaming?.isConnected;
         let result = { text: "" };
         if (this.geminiStreaming) {
           result = await this.geminiStreaming.disconnect(true);
         }
+        // Whether the final text covers everything sent, or the session was lost or cut short.
+        const complete = wasConnected && !this.geminiStreaming.finalTimedOut;
 
-        return { success: true, text: result?.text || "", model, audioBytesSent };
+        return { success: true, text: result?.text || "", model, audioBytesSent, complete };
       } catch (error) {
         debugLogger.error("Gemini streaming stop error", { error: error.message });
         return { success: false, error: error.message };

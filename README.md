@@ -109,7 +109,10 @@ Worker. You log in with an email and password. Everything works offline and sync
 | Hindi + English + Hinglish | Output in **Roman Hinglish** (default, never translated), **Devanagari**, or **English**. |
 | Tray icon | Right-click the tray icon for settings and quit. |
 | Usage | Settings → Profile shows **free words left today and this month** (estimated from your own pace and Groq's free limits), plus request and audio meters. |
-| Backup engine | If Groq fails, the same recording goes to Google Gemini automatically (free key from aistudio.google.com/apikey, Settings → Profile). |
+| Dictation engine | **Gemini** (default, needs your own Gemini key) transcribes while you speak; **Fast** uses Groq. Settings → Profile. |
+| Backup engines | If the engine fails, the recording goes to Groq, then Gemini, then Deepgram, using the keys you saved (Settings → Profile). |
+| Music while dictating | Paused while you dictate and resumed after. Settings → Sound effects → "Pause media" turns this off. |
+| Instant start | Settings → Microphone → Keep Microphone Warm → "Always" keeps the mic open while you use the PC (Windows shows its mic icon). |
 
 ## 1. Run it on this PC
 

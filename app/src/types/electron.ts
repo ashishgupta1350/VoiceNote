@@ -2816,6 +2816,14 @@ declare global {
         language?: string;
         prompt?: string;
       }) => Promise<ProxyTranscriptionResult>;
+      proxyDeepgramTranscription?: (data: {
+        audioBuffer: ArrayBuffer;
+        contentType?: string;
+        keyterms?: string[];
+      }) => Promise<ProxyTranscriptionResult>;
+      prewarmMediaControl?: () => Promise<void>;
+      getSystemIdleSeconds?: () => Promise<number>;
+      compressWav?: (wavBuffer: ArrayBuffer | Uint8Array) => Promise<Uint8Array>;
       getDeepgramKey?: () => Promise<string | null>;
       saveDeepgramKey?: (key: string) => Promise<void>;
       getAssemblyAIKey?: () => Promise<string | null>;

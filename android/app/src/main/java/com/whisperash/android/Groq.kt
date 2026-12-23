@@ -47,7 +47,6 @@ data class CleanupResult(val text: String, val model: String, val tokens: Int)
 class GroqClient(private val http: OkHttpClient, private val target: () -> ApiTarget?) {
     // Cleanup must never hold the text back for long: past 15 s the raw transcript is used.
     private val chatHttp = http.newBuilder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build()
-    private val sttHttp = http.newBuilder().callTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
     /** Last x-ratelimit-* headers Groq sent, for the usage screen. */
     @Volatile var lastRateHeaders: Map<String, String> = emptyMap()
         private set
@@ -78,7 +77,7 @@ class GroqClient(private val http: OkHttpClient, private val target: () -> ApiTa
             .build()
         val req = Request.Builder().url("${t.base}/openai/v1/audio/transcriptions")
             .header("Authorization", "Bearer ${t.token}").post(body).build()
-        val json = call(sttHttp, req, t)
+        val json = call(http, req, t, uploadTimeoutMs(audio.length()))
         var noSpeech = 0.0
         json.optJSONArray("segments")?.let { segs ->
             if (segs.length() > 0) {
@@ -115,10 +114,10 @@ class GroqClient(private val http: OkHttpClient, private val target: () -> ApiTa
 
     private fun notSetUp() = ApiException(401, "Groq", "Sign in to WhisperAsh (Account tab) or add your own Groq key", "not_set_up")
 
-    private fun call(client: OkHttpClient, req: Request, t: ApiTarget): JSONObject {
+    private fun call(client: OkHttpClient, req: Request, t: ApiTarget, timeoutMs: Long? = null): JSONObject {
         val provider = if (t.viaAccount) "WhisperAsh" else "Groq"
         val res: Response = try {
-            client.newCall(req).execute()
+            client.newCall(req).apply { timeoutMs?.let { timeout().timeout(it, java.util.concurrent.TimeUnit.MILLISECONDS) } }.execute()
         } catch (e: IOException) {
             throw ApiException(0, provider, "No connection to $provider (${e.message ?: e.javaClass.simpleName})")
         }
@@ -134,6 +133,12 @@ class GroqClient(private val http: OkHttpClient, private val target: () -> ApiTa
     }
 
     companion object {
+        /**
+         * How long one speech request may take before the next engine is tried, as on the desktop
+         * (uploadTimeout.js): grows with the upload, so a slow connection is not mistaken for an outage.
+         */
+        fun uploadTimeoutMs(bytes: Long) = 10_000 + bytes / 8
+
         /** Reads an OpenAI-style error; account errors keep the server's own (already friendly) words. */
         fun errorFrom(provider: String, status: Int, text: String, viaAccount: Boolean): ApiException {
             val err = try { JSONObject(text).optJSONObject("error") } catch (_: Exception) { null }
@@ -159,6 +164,14 @@ class GeminiClient(private val http: OkHttpClient, private val target: () -> Api
 
     fun available() = target() != null
 
+    /** Opens the connection the cleanup call will use, while the user is still talking (no key sent). */
+    fun warmUp() {
+        try {
+            http.newCall(Request.Builder().url("$BASE/").head().build()).execute().close()
+        } catch (_: Exception) {
+        }
+    }
+
     fun transcribe(
         audio: File, mime: String, language: String, dictionary: List<String>,
         model: String = MODEL, mode: String? = null, via: ApiTarget? = null,
@@ -183,7 +196,7 @@ class GeminiClient(private val http: OkHttpClient, private val target: () -> Api
             .apply { if (t.viaAccount) header("Authorization", "Bearer ${t.token}") else header("x-goog-api-key", t.token) }
             .post(body.toString().toRequestBody(GroqClient.JSON)).build()
         val res = try {
-            http.newCall(req).execute()
+            http.newCall(req).apply { timeout().timeout(30_000 + audio.length() / 6, java.util.concurrent.TimeUnit.MILLISECONDS) }.execute()
         } catch (e: IOException) {
             throw ApiException(0, "Gemini", "No connection to Gemini")
         }

@@ -9,8 +9,11 @@ rules and account as WhisperAsh on your PC.
   to pick one). The chip at top left switches how Hindi is written: Hinglish (Roman), हिन्दी, or English.
 - **App:** setup checklist, a test box, Groq "free words left" and speed, history, personal
   dictionary, settings (language, Hindi script, cleanup model, tone per app, keys), account and sync.
-- **Speed:** audio is compressed (AAC, 32 kbit/s) while you talk and the connection to Groq is
-  opened as you start, so stopping only has to upload a small file. Short clean phrases skip cleanup.
+- **Speed:** with the Gemini engine (your own Gemini key) the text is made while you talk. Otherwise audio is
+  compressed (AAC, 32 kbit/s) while you talk and the connection to Groq is opened as you start, so stopping
+  only has to upload a small file. Short clean phrases skip cleanup.
+- **Backups:** if Gemini fails, Groq is used, then Gemini on the recording, then Deepgram, with the keys you saved.
+- **Music** from other apps pauses while you dictate and resumes after.
 - **Keys:** none needed: sign in and the WhisperAsh server's keys are used, within a daily word
   allowance. With *My own API keys* instead, your Groq key (and an optional Gemini backup key) are
   typed into the app and stored encrypted with the Android Keystore; never in the code, never synced.
@@ -38,7 +41,7 @@ Or with a USB cable and USB debugging on, from this folder:
 ```
 
 Android shows a notice when you turn on any third-party keyboard saying it "may be able to collect
-all the text you type". WhisperAsh only sends audio to Groq (or Gemini, if you added a key) and your
+all the text you type". WhisperAsh only sends audio to Groq (or Gemini and Deepgram, if you added a key) and your
 history to your own sync server.
 
 ## Build

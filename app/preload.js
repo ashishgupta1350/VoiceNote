@@ -687,6 +687,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   proxyXaiTranscription: (data) => ipcRenderer.invoke("proxy-xai-transcription", data),
   proxyMistralTranscription: (data) => ipcRenderer.invoke("proxy-mistral-transcription", data),
   proxyGeminiTranscription: (data) => ipcRenderer.invoke("proxy-gemini-transcription", data),
+  proxyDeepgramTranscription: (data) => ipcRenderer.invoke("proxy-deepgram-transcription", data),
+  prewarmMediaControl: () => ipcRenderer.invoke("prewarm-media-control"),
+  getSystemIdleSeconds: () => ipcRenderer.invoke("get-system-idle-seconds"),
+  compressWav: (wavBuffer) => ipcRenderer.invoke("whisperash-compress-wav", wavBuffer),
 
   // Corti API
   getCortiClientId: () => ipcRenderer.invoke("get-corti-client-id"),

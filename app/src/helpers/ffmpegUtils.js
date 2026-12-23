@@ -560,11 +560,37 @@ async function mergeAudioSegments(segments) {
   }
 }
 
+// WhisperAsh: WAV -> Ogg/Opus at a speech bitrate, about 10x smaller, for slow uploads.
+function compressWavToOpus(wavBuffer) {
+  const ffmpegPath = getFFmpegPath();
+  if (!ffmpegPath) return Promise.reject(new Error("FFmpeg not found"));
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      ffmpegPath,
+      ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-c:a", "libopus", "-b:a", "24k", "-f", "ogg", "pipe:1"],
+      { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, timeout: 15000 }
+    );
+    const out = [];
+    let stderr = "";
+    child.stdout.on("data", (chunk) => out.push(chunk));
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.stdin.on("error", () => {}); // ffmpeg exited early; "close" reports why
+    child.on("error", reject);
+    child.on("close", (code) => {
+      const result = Buffer.concat(out);
+      if (code === 0 && result.length > 0) resolve(result);
+      else reject(new Error(`FFmpeg Opus encode failed (${code}): ${stderr.slice(0, 300)}`));
+    });
+    child.stdin.end(wavBuffer);
+  });
+}
+
 function clearCache() {
   cachedFFmpegPath = null;
 }
 
 module.exports = {
+  compressWavToOpus,
   getFFmpegPath,
   isWavFormat,
   parseWavFormat,

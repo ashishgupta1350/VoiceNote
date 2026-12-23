@@ -442,6 +442,8 @@ export const useAudioRecording = (toast, options = {}) => {
     // Resolve and pin the input device now: the first hotkey press won't wait for
     // the device lookup, so it would open Chromium's default device instead.
     void audioManagerRef.current.cacheMicrophoneDeviceId?.();
+    audioManagerRef.current.keepMicReady?.();
+    if (getSettings().pauseMediaOnDictation) window.electronAPI?.prewarmMediaControl?.();
 
     // Keep this at mount: it opens the recording spool, which a hung main process would block.
     void audioManagerRef.current.recoverInterruptedRecordings?.(

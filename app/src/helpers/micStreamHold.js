@@ -27,6 +27,11 @@ export class MicStreamHold {
     return this.master !== null;
   }
 
+  /** A master is held and still delivers audio (a sleep or an unplug can end it silently). */
+  get ready() {
+    return this.master !== null && this._isLive(this._masterTrack());
+  }
+
   setHoldSeconds(seconds) {
     this.holdSeconds = seconds > 0 ? seconds : 0;
     if (this.holdSeconds === 0) this.drop();

@@ -1,5 +1,6 @@
 package com.whisperash.android
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -125,6 +126,7 @@ class GeminiMeetingClient(http: OkHttpClient) {
 /** Deepgram nova-3 batch with speakers (diarize + utterances). */
 class DeepgramClient(http: OkHttpClient) {
     private val audioHttp = timed(http, 10)
+    private val dictationHttp = timed(http, 1)
 
     fun listen(t: ApiTarget, audio: File, mime: String): List<Utterance> {
         val req = Request.Builder().url("${t.base}/v1/listen?$QUERY")
@@ -140,7 +142,22 @@ class DeepgramClient(http: OkHttpClient) {
         return out
     }
 
+    /** Dictation backup after Groq and Gemini: plain text, no speakers, with the dictionary as key terms. */
+    fun transcribe(t: ApiTarget, audio: File, mime: String, dictionary: List<String>): SttResult {
+        val url = "${t.base}/v1/listen?$DICTATION_QUERY".toHttpUrl().newBuilder()
+            .apply { for (term in dictionary.take(MAX_KEYTERMS)) addQueryParameter("keyterm", term) }.build()
+        val req = Request.Builder().url(url)
+            .auth(t, GatewayHeaders.DICTATION, "Authorization" to "Token ${t.token}")
+            .post(audio.asRequestBody(mime.toMediaType())).build()
+        val json = execute(dictationHttp, req, t, "Deepgram")
+        val text = json.optJSONObject("results")?.optJSONArray("channels")?.optJSONObject(0)
+            ?.optJSONArray("alternatives")?.optJSONObject(0)?.optString("transcript").orEmpty()
+        return SttResult(text.trim(), null, 0.0, "nova-3", "deepgram")
+    }
+
     companion object {
+        const val DICTATION_QUERY = "model=nova-3&language=multi&smart_format=true&punctuate=true"
+        const val MAX_KEYTERMS = 50
         const val QUERY = "model=nova-3&language=multi&diarize=true&utterances=true&smart_format=true&punctuate=true"
     }
 }

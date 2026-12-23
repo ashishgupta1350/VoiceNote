@@ -48,7 +48,7 @@ import {
   PRE_ROLL_MAX_AGE_MS,
 } from "./preparedMicCapture";
 import { MicStreamHold } from "./micStreamHold";
-import { PcmTap } from "./pcmTap";
+import { PcmTap, WarmTapGraph } from "./pcmTap";
 import { ActiveMicRecoveryController } from "./activeMicRecovery";
 import { followsSystemDefaultMic } from "./micSelectionRecovery";
 import {
@@ -196,6 +196,7 @@ import { getAgentName } from "../utils/agentName";
 import { shouldDisplayDictationPreview } from "../utils/transcriptionPreview";
 import { getAccountToken, getGroqBase, whisperAshAccountActive } from "../utils/whisperashEngine";
 import { isSilenceHallucination } from "../utils/whisperashSilence";
+import { uploadTimeoutMs } from "../utils/uploadTimeout";
 import {
   GEMINI_CLEANUP_MODEL,
   GEMINI_TRANSCRIBE_MODEL,
@@ -581,6 +582,22 @@ const STREAMING_PROVIDERS = {
   "tinfoil-realtime": makeDictationRealtimeProvider("tinfoil-realtime"),
 };
 
+// WhisperAsh: Chromium records at ~128 kbit/s by default; speech needs far less, and the upload
+// is what you wait for on a slow connection.
+const DICTATION_RECORDER_OPTIONS = { audioBitsPerSecond: 24000 };
+
+// WhisperAsh Gemini engine: transcribes while you speak, so the text is ready ~0.5 s after release.
+const GEMINI_LIVE_DICTATION_MODEL = "gemini-transcribe-live-1";
+const GEMINI_LIVE_MAX_SECONDS = 540; // the Live session itself ends at about 10 minutes
+const GEMINI_LIVE_START_WAIT_MS = 2000;
+
+// WhisperAsh: "Keep Microphone Warm: Always" (see MIC_WARM_HOLD_CHOICES) opens the mic ahead of the
+// first press, and lets go while nobody is at the PC so it can still sleep.
+const MIC_HOLD_ALWAYS_SECONDS = 604800;
+const MIC_READY_CHECK_MS = 3000;
+const MIC_READY_AWAY_SECONDS = 600;
+const MIC_READY_RETRY_MS = 60000;
+
 // Batch providers that must transcribe via a main-process proxy (CORS,
 // non-Bearer auth, OAuth, or attested transport) instead of a renderer fetch.
 function audioExtensionForMime(mimeType) {
@@ -712,7 +729,11 @@ class AudioManager {
     this._micDeviceKey = micDeviceKey(micSettings);
     this.micStreamHold = new MicStreamHold({
       holdSeconds: this._micHoldSeconds,
-      onHoldChange: () => this._syncMicOpenGate(),
+      onHoldChange: (held) => {
+        if (held && this._geminiLiveWanted()) this._warmTapGraph();
+        else if (!held && !this._micInUse()) this._tapGraph?.setActive(false);
+        this._syncMicOpenGate();
+      },
       isBusy: () =>
         this.isRecording ||
         this.isStreaming ||
@@ -1462,6 +1483,46 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     window.electronAPI?.micWarmHoldChanged?.(open);
   }
 
+  _micInUse() {
+    return (
+      this._startInProgress ||
+      this.isRecording ||
+      this.isStreaming ||
+      this.mediaRecorder?.state === "recording" ||
+      this.preparedMicCapture.active
+    );
+  }
+
+  // WhisperAsh: Windows needs 0.7-1.4 s to open a cold mic. With "Always" selected the hold is
+  // filled now and refilled after an unplug, a wake from sleep or time away from the PC.
+  keepMicReady() {
+    if (this._micReadyTimer) return;
+    this._micReadyTimer = setInterval(() => void this._checkMicReady(), MIC_READY_CHECK_MS);
+    void this._checkMicReady();
+  }
+
+  async _checkMicReady() {
+    if (this._micHoldSeconds < MIC_HOLD_ALWAYS_SECONDS || this._micReadyOpening) return;
+    this._micReadyOpening = true;
+    try {
+      const idleSeconds = (await window.electronAPI?.getSystemIdleSeconds?.()) ?? 0;
+      if (this._micInUse()) return;
+      if (idleSeconds >= MIC_READY_AWAY_SECONDS) {
+        this.micStreamHold.drop();
+        return;
+      }
+      if (this.micStreamHold.ready || Date.now() < (this._micReadyRetryAt ?? 0)) return;
+      if (!this.isRecordingAllowedByPolicy()) return;
+      const stream = await this._acquireCaptureStream(await this.getAudioConstraints());
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      this._micReadyRetryAt = Date.now() + MIC_READY_RETRY_MS;
+      logger.debug("Keeping the mic ready failed", { error: error?.message }, "audio");
+    } finally {
+      this._micReadyOpening = false;
+    }
+  }
+
   _disposePrepared(prepared) {
     if (!prepared) return;
     disposePreparedCapture(prepared);
@@ -1473,7 +1534,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   // a cancel discards them without the audio ever leaving the renderer.
   _startPreRollRecorder(prepared, pcmTap) {
     try {
-      const recorder = new MediaRecorder(prepared.stream);
+      const recorder = new MediaRecorder(prepared.stream, DICTATION_RECORDER_OPTIONS);
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) prepared.chunks.push(event.data);
       };
@@ -1501,9 +1562,20 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       useLocalWhisper &&
       !getManagedTranscriptionResolution() &&
       !(localTranscriptionProvider === "nvidia" && isOnlineParakeetModel(parakeetModel));
-    if (!offlineLocal) return null;
+    const live = this._geminiLiveWanted();
+    if (!offlineLocal && !live) return null;
     try {
-      return new PcmTap(this.getWorkletBlobUrl());
+      return new PcmTap(
+        this.getWorkletBlobUrl(),
+        live
+          ? {
+              maxSamples: 16000 * GEMINI_LIVE_MAX_SECONDS,
+              graph: this._warmTapGraph(),
+              // Start-up costs up to ~0.1 s, before anyone has begun to speak.
+              toleranceMs: 250,
+            }
+          : undefined
+      );
     } catch (e) {
       logger.debug("PCM tap unavailable", { error: e.message }, "audio");
       return null;
@@ -1513,6 +1585,108 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   _closeBatchPcmTap() {
     this._batchPcmTap?.close();
     this._batchPcmTap = null;
+    const live = this._geminiLive;
+    this._geminiLive = null;
+    if (live) void this._closeGeminiLive(live);
+  }
+
+  // Runs while the mic is held or recording; idle otherwise (see the hold's onHoldChange).
+  _warmTapGraph() {
+    if (!this._tapGraph || this._tapGraph.context.state === "closed") {
+      this._tapGraph = new WarmTapGraph(this.getWorkletBlobUrl());
+    }
+    this._tapGraph.setActive(true);
+    return this._tapGraph;
+  }
+
+  _geminiLiveWanted() {
+    const s = getSettings();
+    return (
+      getDictationEngine() === "gemini" &&
+      !s.useLocalWhisper &&
+      s.cloudTranscriptionProvider === "groq" &&
+      !isSelfHostedTranscription(s) &&
+      !getManagedTranscriptionResolution() &&
+      !whisperAshAccountActive() &&
+      Boolean(window.electronAPI?.geminiStreamingStart)
+    );
+  }
+
+  // WhisperAsh Gemini engine: streams this recording to Gemini Live while it is being made. The
+  // normal recording keeps running beside it, so any problem here only costs the head start.
+  _startGeminiLive() {
+    const tap = this._batchPcmTap;
+    this._geminiLive = null;
+    if (
+      !tap ||
+      !this._geminiLiveWanted() ||
+      this.preciseDictationRequested ||
+      this.voiceAgentRequested ||
+      this.translationRequested
+    )
+      return;
+    const live = { bytes: 0, opened: false, abandoned: false, started: null };
+    this._geminiLive = live;
+    const previous = this._geminiLiveClosing;
+    live.started = (async () => {
+      if (!(await this._whisperAshGeminiEngineReady())) return false;
+      await previous; // one shared socket: the last session must be gone first
+      if (live.abandoned) return false;
+      live.opened = true;
+      const starting = window.electronAPI.geminiStreamingStart({
+        mode: "byok",
+        model: GEMINI_LIVE_DICTATION_MODEL,
+        keyterms: this.getKeyterms?.() || [],
+        forceNew: true,
+      });
+      // Frames captured since key-down go first; main buffers them until the socket is open.
+      tap.forward((samples) => {
+        live.bytes += samples.byteLength;
+        window.electronAPI.geminiStreamingSend(samples.buffer);
+      });
+      return !!(await starting)?.success;
+    })().catch((error) => {
+      logger.warn("WhisperAsh: Gemini Live did not start", { error: error?.message }, "transcription");
+      return false;
+    });
+  }
+
+  _closeGeminiLive(live) {
+    live.abandoned = true;
+    if (!this.micStreamHold?.active && !this._micInUse()) this._tapGraph?.setActive(false);
+    const closing = (async () => {
+      await live.started;
+      return live.opened ? await window.electronAPI.geminiStreamingStop() : null;
+    })().catch(() => null);
+    this._geminiLiveClosing = closing;
+    return closing;
+  }
+
+  // The live transcript, or null unless Gemini received every captured frame and finished its
+  // text: a transcript with a hole in it must never be pasted.
+  async _finishGeminiLive(live, captureComplete) {
+    let timer;
+    const started = await Promise.race([
+      live.started,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), GEMINI_LIVE_START_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    const closing = this._closeGeminiLive(live);
+    if (!started || !captureComplete) return null;
+    const result = await closing;
+    const complete =
+      !!result?.success && result.complete === true && result.audioBytesSent === live.bytes;
+    if (!complete) {
+      logger.warn(
+        "WhisperAsh: Gemini Live transcript incomplete; using the recording",
+        { captured: live.bytes, received: result?.audioBytesSent ?? 0, final: !!result?.complete },
+        "transcription"
+      );
+      return null;
+    }
+    return result.text?.trim() || null;
   }
 
   _constraintsKey(constraints) {
@@ -1636,6 +1810,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       this._waLastPrewarm = now;
       // getGroqBase(): the WhisperAsh server in account mode, api.groq.com otherwise.
       fetch(`${getGroqBase()}/models`, { method: "HEAD", cache: "no-store" }).catch(() => {});
+      if (this._geminiLiveWanted()) {
+        const cleanupHost = "https://generativelanguage.googleapis.com/";
+        fetch(cleanupHost, { method: "HEAD", mode: "no-cors", cache: "no-store" }).catch(() => {});
+      }
     } catch {
       /* never block recording */
     }
@@ -1752,6 +1930,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       this._recordingSpool = this._startRecordingSpool();
       this.createBatchRecorder(micStream, preRoll);
       freshTap?.attach(micStream);
+      this._startGeminiLive();
       preparedAdopted = true;
       this.isRecording = true;
       this.onStateChange?.({
@@ -1872,7 +2051,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     // Adopting the pre-roll recorder keeps every chunk captured since key-down:
     // rebinding the handlers below transfers ownership with no gap and no
     // re-encode, and the seeded chunks become the recording's opening.
-    const recorder = adoption?.recorder ?? new MediaRecorder(micStream);
+    const recorder = adoption?.recorder ?? new MediaRecorder(micStream, DICTATION_RECORDER_OPTIONS);
     const segmentChunks = adoption ? [...adoption.chunks] : [];
     if (segmentChunks.length > 0) {
       this._receivedAudioData = true;
@@ -1953,6 +2132,14 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     });
     const rawWavPromise = this._batchPcmTap?.stop();
     this._batchPcmTap = null;
+    const geminiLive = this._geminiLive;
+    this._geminiLive = null;
+    const geminiLiveStart = performance.now();
+    const geminiLivePromise = geminiLive
+      ? Promise.resolve(rawWavPromise)
+          .then((wav) => this._finishGeminiLive(geminiLive, !!wav))
+          .catch(() => null)
+      : null;
     this.isRecording = false;
     this.isProcessing = true;
     this.onStateChange?.({
@@ -2037,7 +2224,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       return;
     }
     this._streamingCommitActive = false;
-    const rawWav = await rawWavPromise;
+    const rawWav = geminiLive ? null : await rawWavPromise;
+    const geminiLiveText = await geminiLivePromise;
 
     await this.processAudio(
       audioBlob,
@@ -2048,6 +2236,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         ...(previewStop?.streamed ? { streamedText: previewStop.text } : {}),
         ...(isTranscriptionPolicyRefusal(previewStop) ? { localPolicyRefusal: previewStop } : {}),
         ...(rawWav ? { rawWav } : {}),
+        ...(geminiLive
+          ? { geminiLive: { text: geminiLiveText, ms: performance.now() - geminiLiveStart } }
+          : {}),
         ...(this.preciseDictationRequested ? { preciseDictation: true } : {}),
       },
       processingPipeline
@@ -2108,7 +2299,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     const cleanupModelUsed = this._waCleanupModel || settings.cleanupModel || "";
     this._waGeminiStt = false;
     this._waCleanupModel = null;
-    const cloudGroq = !useLocalWhisper && settings.cloudTranscriptionProvider === "groq" && !geminiStt;
+    const backupUsed = /-backup$/.test(result.source || "") ? result.source : null;
+    const cloudGroq =
+      !useLocalWhisper && settings.cloudTranscriptionProvider === "groq" && !geminiStt && !backupUsed;
     try {
       // Cleanup usage is recorded where the Groq call returns (ReasoningService),
       // with Groq's real token count, so skipped cleanups are never counted.
@@ -2132,7 +2325,13 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         const now = performance.now();
         const timing = {
           audioSeconds,
-          sttModel: geminiStt ? GEMINI_TRANSCRIBE_MODEL : activeModel || "",
+          sttModel:
+            backupUsed ||
+            (geminiStt
+              ? metadata?.geminiLive
+                ? GEMINI_LIVE_DICTATION_MODEL
+                : GEMINI_TRANSCRIBE_MODEL
+              : activeModel || ""),
           cleanupModel: cleanupMs != null ? cleanupModelUsed : "",
           stopMs: stopAt ? Math.max(0, Math.round(pipelineStart - stopAt)) : null,
           uploadAndWhisperMs: sttMs,
@@ -4334,6 +4533,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   async processWithOpenAIAPI(audioBlob, metadata = {}, wasCancelled = neverCancelled) {
     const timings = {};
     let requestController = null;
+    let groqTimer = null;
+    let groqTimedOut = false;
+    let backupsTried = false;
     const apiSettings = getSettings();
     // WhisperAsh: Hindi/Hinglish output script decides Whisper's language (see hindiScript.js).
     const language =
@@ -4381,8 +4583,12 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         !this.voiceAgentRequested &&
         (await this._whisperAshGeminiEngineReady())
       ) {
-        const apiCallStart = performance.now();
-        const viaGemini = await this._whisperAshGeminiTranscribe(audioBlob, language, wasCancelled);
+        const live = metadata.geminiLive;
+        const apiCallStart = performance.now() - (live?.ms ?? 0);
+        // Live already tried and failed: Groq is next (faster than Gemini on the whole file).
+        const viaGemini = live
+          ? live.text
+          : await this._whisperAshGeminiTranscribe(audioBlob, language, wasCancelled);
         if (viaGemini && !wasCancelled()) {
           this._waGeminiStt = true;
           timings.transcriptionProcessingDurationMs = Math.round(performance.now() - apiCallStart);
@@ -4412,7 +4618,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         !this.voiceAgentRequested;
       if (whisperAshGroq && apiKey && isLongRecording(durationSeconds)) {
         const apiCallStart = performance.now();
+        const health = { down: false };
         const pieced = await this._whisperAshInPieces(audioBlob, {
+          health,
           model,
           language,
           endpoint: this.getTranscriptionEndpoint(route),
@@ -4428,6 +4636,17 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           timings.reasoningProcessingDurationMs = Math.round(performance.now() - reasoningStart);
           const source = (await this.isReasoningAvailable()) ? "openai-reasoned" : "openai";
           return { success: true, text, rawText: pieced, source, timings };
+        }
+        // Groq refused or stalled: use the backups now instead of uploading everything to it again.
+        if (health.down && !wasCancelled()) {
+          backupsTried = true;
+          const backup = await this._tryBackupEngines(
+            audioBlob,
+            language,
+            new Error("Groq refused or did not answer"),
+            wasCancelled
+          );
+          if (backup) return backup;
         }
         // Splitting failed (e.g. audio could not be decoded): fall through to one request, still checked below.
       }
@@ -4706,6 +4925,13 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
       requestController = new AbortController();
       this._activeTranscriptionAbortController = requestController;
+      if (provider === "groq" && !isSelfHostedTranscription(apiSettings)) {
+        const controller = requestController;
+        groqTimer = setTimeout(() => {
+          groqTimedOut = true;
+          controller.abort();
+        }, uploadTimeoutMs(uploadAudio.size));
+      }
       let response;
       try {
         response = await fetch(endpoint, {
@@ -4910,7 +5136,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           "No text transcribed - audio may be too short, silent, or in an unsupported format"
         );
       }
-    } catch (error) {
+    } catch (caught) {
+      // Our own time limit aborts the request too; unlike a user's cancel, it goes to the backups.
+      const error =
+        groqTimedOut && !wasCancelled() ? new Error("Groq took too long to answer.") : caught;
       if (error.name === "AbortError" || isTranscriptionPolicyRefusal(error)) throw error;
       if (error.selectionEditFatal) {
         throw error;
@@ -4919,9 +5148,11 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         throw error;
       }
 
-      // WhisperAsh: automatic backup engine. If Groq fails (daily limit, bad key,
-      // outage), the same audio goes to Gemini when a Gemini key is saved.
-      const backup = await this._tryGeminiBackup(audioBlob, language, error, wasCancelled);
+      // WhisperAsh: automatic backup engines. If Groq fails (daily limit, bad key, outage,
+      // too slow), the same audio goes to Gemini, then Deepgram, for whichever keys are saved.
+      const backup = backupsTried
+        ? null
+        : await this._tryBackupEngines(audioBlob, language, error, wasCancelled);
       if (backup) return backup;
 
       const isOpenAIMode = !getSettings().useLocalWhisper;
@@ -4971,6 +5202,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       }
       throw error;
     } finally {
+      clearTimeout(groqTimer);
       if (this._activeTranscriptionAbortController === requestController) {
         this._activeTranscriptionAbortController = null;
       }
@@ -5024,12 +5256,40 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       language: language && language !== "auto" && language !== "en" ? language : undefined,
       keyterms: this.getKeyterms?.() || [],
     });
+    if (result?.error) throw errorFromIpcResult(result);
+    const rawText = (result?.text || "").trim();
+    return rawText && !wasCancelled() ? rawText : null;
+  }
+
+  // WhisperAsh: Deepgram's transcript of the recording, or null (no key, nothing heard).
+  async _deepgramRawText(audioBlob, wasCancelled) {
+    const s = getSettings();
+    if (s.useLocalWhisper || s.cloudTranscriptionProvider !== "groq" || wasCancelled()) return null;
+    if (!window.electronAPI?.proxyDeepgramTranscription) return null;
+    if (!(await window.electronAPI.getDeepgramKey?.())) return null;
+    const result = await window.electronAPI.proxyDeepgramTranscription({
+      audioBuffer: await audioBlob.arrayBuffer(),
+      contentType: audioBlob.type || "audio/webm",
+      keyterms: this.getKeyterms?.() || [],
+    });
+    if (result?.error) throw errorFromIpcResult(result);
     const rawText = (result?.text || "").trim();
     return rawText && !wasCancelled() ? rawText : null;
   }
 
   // WhisperAsh: one Groq Whisper request for an audio file; raw text, or null on any failure.
-  async _whisperAshGroqOnce(file, filename, { model, language, prompt, endpoint, headers }) {
+  // health.down is set when Groq itself is the problem (limit, key, outage, too slow), so callers
+  // stop re-uploading to it.
+  async _whisperAshGroqOnce(
+    file,
+    filename,
+    { model, language, prompt, endpoint, headers, health = {}, timeoutMs = uploadTimeoutMs(file.size) }
+  ) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      health.down = true;
+      controller.abort();
+    }, timeoutMs);
     try {
       const form = new FormData();
       form.append("file", file, filename);
@@ -5037,8 +5297,14 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       form.append("temperature", "0");
       if (language && language !== "auto") form.append("language", language);
       if (prompt) form.append("prompt", prompt);
-      const response = await fetch(endpoint, { method: "POST", headers, body: form });
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: form,
+        signal: controller.signal,
+      });
       if (!response.ok) {
+        if ([401, 403, 429].includes(response.status) || response.status >= 500) health.down = true;
         logger.warn("WhisperAsh: Groq piece request failed", { status: response.status }, "transcription");
         return null;
       }
@@ -5047,6 +5313,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     } catch (error) {
       logger.warn("WhisperAsh: Groq piece request failed", { error: error?.message }, "transcription");
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -5067,14 +5335,28 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
   // WhisperAsh: redo on Groq without the script example (the prompt Whisper loops on):
   // large-v3 first, then Turbo if that is broken too. Raw text or null.
-  async _whisperAshGroqRedo(file, filename, { language, endpoint, headers, seconds = null }) {
-    const v3 = await this._whisperAshGroqOnce(file, filename, { model: "whisper-large-v3", language, endpoint, headers });
+  async _whisperAshGroqRedo(
+    file,
+    filename,
+    { language, endpoint, headers, seconds = null, health = {}, timeoutMs }
+  ) {
+    const v3 = await this._whisperAshGroqOnce(file, filename, {
+      model: "whisper-large-v3",
+      language,
+      endpoint,
+      headers,
+      health,
+      timeoutMs,
+    });
     if (v3 && !checkTranscript(v3, seconds).broken) return v3;
+    if (health.down) return v3;
     const turbo = await this._whisperAshGroqOnce(file, filename, {
       model: "whisper-large-v3-turbo",
       language,
       endpoint,
       headers,
+      health,
+      timeoutMs,
     });
     if (!v3) return turbo;
     if (!turbo) return v3;
@@ -5083,7 +5365,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
   // WhisperAsh: a long recording as ~25 s pieces cut at pauses, all sent to Groq at once and
   // joined. A broken piece is re-done without the script example. Returns raw text or null.
-  async _whisperAshInPieces(audioBlob, { model, language, endpoint, headers, prompt, wasCancelled }) {
+  async _whisperAshInPieces(
+    audioBlob,
+    { model, language, endpoint, headers, prompt, wasCancelled, health = {} }
+  ) {
     const ctx = new AudioContext();
     try {
       const rate = 16000;
@@ -5100,15 +5385,36 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         { seconds: Math.round(decoded.duration), pieces: pieces.length },
         "transcription"
       );
+      const files = await Promise.all(
+        pieces.map(([start, end]) => this._compressPiece(encodeWav(pcm.subarray(start, end), rate)))
+      );
+      // The pieces share one connection, so each may need as long as the whole upload.
+      const timeoutMs = uploadTimeoutMs(files.reduce((total, file) => total + file.size, 0));
       const texts = await Promise.all(
         pieces.map(async ([start, end], index) => {
           const seconds = (end - start) / rate;
-          const wav = new Blob([encodeWav(pcm.subarray(start, end), rate)], { type: "audio/wav" });
-          const name = `piece-${index + 1}.wav`;
-          let text = await this._whisperAshGroqOnce(wav, name, { model, language, prompt, endpoint, headers });
+          const file = files[index];
+          const name = `piece-${index + 1}.${audioExtensionForMime(file.type)}`;
+          let text = await this._whisperAshGroqOnce(file, name, {
+            model,
+            language,
+            prompt,
+            endpoint,
+            headers,
+            health,
+            timeoutMs,
+          });
+          if (text === null && health.down) throw new Error("Groq refused or did not answer");
           const check = checkTranscript(text || "", seconds, prompt || "");
           if (text === null || check.broken) {
-            const redo = await this._whisperAshGroqRedo(wav, name, { language, endpoint, headers, seconds });
+            const redo = await this._whisperAshGroqRedo(file, name, {
+              language,
+              endpoint,
+              headers,
+              seconds,
+              health,
+              timeoutMs,
+            });
             logger.warn(
               "WhisperAsh: piece re-done without the script example",
               { piece: index + 1, reason: text === null ? "request_failed" : check.reason },
@@ -5130,37 +5436,53 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     }
   }
 
-  async _tryGeminiBackup(audioBlob, language, groqError, wasCancelled, source = "gemini-backup") {
+  // WhisperAsh: a piece as Ogg/Opus (about 10x smaller than WAV), or the WAV if that fails.
+  async _compressPiece(wavBuffer) {
     try {
-      if (wasCancelled()) return null;
-      logger.warn(
-        source === "gemini-long"
-          ? "WhisperAsh: long recording, transcribing with Gemini"
-          : "Groq transcription failed; trying Gemini backup",
-        { error: groqError?.message, status: groqError?.status },
-        "transcription"
-      );
-      const started = performance.now();
-      const rawText = await this._geminiRawText(audioBlob, language, wasCancelled);
-      const sttMs = Math.round(performance.now() - started);
-      if (!rawText) return null;
-      const reasoningStart = performance.now();
-      const text = await this.processTranscription(rawText, source, wasCancelled);
-      if (!text) return null;
-      return {
-        success: true,
-        text,
-        rawText,
-        source,
-        timings: {
-          transcriptionProcessingDurationMs: sttMs,
-          reasoningProcessingDurationMs: Math.round(performance.now() - reasoningStart),
-        },
-      };
-    } catch (backupError) {
-      logger.error("Gemini backup also failed", { error: backupError?.message }, "transcription");
-      return null;
+      const opus = await window.electronAPI?.compressWav?.(wavBuffer);
+      if (opus?.byteLength) return new Blob([opus], { type: "audio/ogg" });
+    } catch (error) {
+      logger.warn("WhisperAsh: compressing a piece failed; sending WAV", { error: error?.message }, "transcription");
     }
+    return new Blob([wavBuffer], { type: "audio/wav" });
+  }
+
+  // WhisperAsh: Groq failed, so the same recording goes to Gemini, then Deepgram. Null if neither works.
+  async _tryBackupEngines(audioBlob, language, groqError, wasCancelled) {
+    const engines = [
+      ["gemini-backup", () => this._geminiRawText(audioBlob, language, wasCancelled)],
+      ["deepgram-backup", () => this._deepgramRawText(audioBlob, wasCancelled)],
+    ];
+    for (const [source, transcribe] of engines) {
+      if (wasCancelled()) return null;
+      try {
+        logger.warn(
+          "Groq transcription failed; trying a backup engine",
+          { engine: source, error: groqError?.message, status: groqError?.status },
+          "transcription"
+        );
+        const started = performance.now();
+        const rawText = await transcribe();
+        const sttMs = Math.round(performance.now() - started);
+        if (!rawText) continue;
+        const reasoningStart = performance.now();
+        const text = await this.processTranscription(rawText, source, wasCancelled);
+        if (!text) return null;
+        return {
+          success: true,
+          text,
+          rawText,
+          source,
+          timings: {
+            transcriptionProcessingDurationMs: sttMs,
+            reasoningProcessingDurationMs: Math.round(performance.now() - reasoningStart),
+          },
+        };
+      } catch (backupError) {
+        logger.error("Backup engine failed", { engine: source, error: backupError?.message }, "transcription");
+      }
+    }
+    return null;
   }
 
   getTranscriptionModel() {
@@ -5790,7 +6112,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   startStreamingFallbackRecorder(stream) {
     try {
       const chunks = [];
-      const recorder = new MediaRecorder(stream);
+      const recorder = new MediaRecorder(stream, DICTATION_RECORDER_OPTIONS);
       const spoolChunk = this._recordingSpool?.addSegment(recorder.mimeType || "audio/webm");
       recorder.ondataavailable = (event) => {
         if (event.data?.size > 0) {
@@ -7361,9 +7683,13 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     const streamingProviderName = this.getActiveStreamingProviderName();
     this.micRecovery.stop();
     this._unsubscribeSettings?.();
+    clearInterval(this._micReadyTimer);
+    this._micReadyTimer = null;
     this.preparedMicCapture.cancel();
     this._closeBatchPcmTap();
     this.micStreamHold.drop();
+    this._tapGraph?.close();
+    this._tapGraph = null;
     this.lastAudioBlob = null;
     this.lastAudioMetadata = null;
     if (this.isStreaming) {

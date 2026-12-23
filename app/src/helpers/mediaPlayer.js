@@ -87,8 +87,12 @@ function spawnAsync(cmd, args, { timeout = 3000 } = {}) {
   });
 }
 
+// WhisperAsh: a cold PowerShell takes ~1.5 s, long enough for the music to be transcribed.
+const HELPER_TIMEOUT_MS = 10000;
+
 class MediaPlayer {
   constructor() {
+    this._winHelper = null; // running GSMTC helper (Windows), see prewarm()
     this._linuxBinaryChecked = false;
     this._linuxBinaryPath = null;
     this._nircmdChecked = false;
@@ -682,9 +686,95 @@ try {
     return result.status === 0;
   }
 
+  // Keeps one GSMTC PowerShell running, so a pause takes milliseconds. It ends with the app: its
+  // stdin closes.
+  prewarm() {
+    if (process.platform !== "win32" || this._winHelper) return;
+    let child;
+    try {
+      child = spawn(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", this._gsmtcHelperScript()],
+        { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }
+      );
+    } catch (err) {
+      debugLogger.debug("Media helper did not start", { error: err.message }, "media");
+      return;
+    }
+    const helper = { child, answer: null, warmedUp: false };
+    this._winHelper = helper;
+    let pending = "";
+    child.stdout.on("data", (chunk) => {
+      const lines = (pending + chunk.toString("utf8")).split(/\r?\n/);
+      pending = lines.pop();
+      for (const line of lines) {
+        // The first line answers the warm-up below, never a pause.
+        if (helper.warmedUp) helper.answer?.({ line });
+        helper.warmedUp = true;
+      }
+    });
+    const gone = () => {
+      if (this._winHelper === helper) this._winHelper = null;
+      helper.answer?.({ gone: true });
+    };
+    child.on("error", gone);
+    child.on("close", gone);
+    child.stdin.on("error", gone);
+    child.stdin.write("ready\n"); // the first command is the slow one
+  }
+
+  _gsmtcHelperScript() {
+    return `
+try {
+  ${this._gsmtcPreamble()}
+  while ($null -ne ($line = [Console]::In.ReadLine())) {
+    $done = @()
+    $ids = $line.Substring(5).Split('|')
+    foreach ($s in $m.GetSessions()) {
+      try {
+        $id = $s.SourceAppUserModelId
+        if ($line.StartsWith('pause')) {
+          if ($s.GetPlaybackInfo().PlaybackStatus -eq 4 -and (Await ($s.TryPauseAsync()) ([bool]))) { $done += $id }
+        } elseif ($ids -contains $id) {
+          if (Await ($s.TryPlayAsync()) ([bool])) { $done += $id }
+        }
+      } catch { continue }
+    }
+    [Console]::Out.WriteLine($done -join '|')
+  }
+} catch { exit 1 }`.trim();
+  }
+
+  // Resolves with the app IDs acted on, null when the helper is not running, or [] when it is too
+  // slow: acting after that would hit media the user has touched since.
+  async _askWinHelper(command) {
+    const helper = this._winHelper;
+    if (!helper) return null;
+    let timer;
+    const result = await new Promise((resolve) => {
+      helper.answer = resolve;
+      timer = setTimeout(() => resolve({ line: "", timedOut: true }), HELPER_TIMEOUT_MS);
+      helper.child.stdin.write(`${command}\n`);
+    });
+    clearTimeout(timer);
+    helper.answer = null;
+    if (result.timedOut) {
+      this._winHelper = null;
+      killProcess(helper.child, "SIGKILL");
+    }
+    return result.gone ? null : result.line.split("|").filter(Boolean);
+  }
+
   async _pauseWindows() {
     this._pausedWinApps = [];
     this._didPause = false;
+
+    const paused = await this._askWinHelper("pause");
+    if (paused) {
+      this._pausedWinApps = paused;
+      debugLogger.debug("Media paused via helper", { apps: paused }, "media");
+      return paused.length > 0;
+    }
 
     // GSMTC (Windows 10 1809+) — state-aware, targets specific apps
     const result = await spawnAsync(
@@ -735,6 +825,9 @@ try {
     if (this._pausedWinApps && this._pausedWinApps.length > 0) {
       const apps = this._pausedWinApps;
       this._pausedWinApps = [];
+
+      const resumed = await this._askWinHelper(`play ${apps.join("|")}`);
+      if (resumed) return resumed.length > 0;
 
       const result = await spawnAsync(
         "powershell.exe",

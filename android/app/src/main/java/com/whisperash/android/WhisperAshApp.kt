@@ -15,6 +15,7 @@ class WhisperAshApp : Application() {
     lateinit var http: OkHttpClient
     lateinit var groq: GroqClient
     lateinit var gemini: GeminiClient
+    lateinit var deepgram: DeepgramClient
     lateinit var sync: SyncClient
     lateinit var engine: DictationEngine
     lateinit var notes: NoteMaker
@@ -35,6 +36,7 @@ class WhisperAshApp : Application() {
             .build()
         groq = GroqClient(http) { groqTarget() }
         gemini = GeminiClient(http) { geminiTarget() }
+        deepgram = DeepgramClient(http)
         sync = SyncClient(http, settings, secure, db, scope)
         engine = DictationEngine(this)
         notes = NoteMaker(this)
@@ -82,6 +84,10 @@ class WhisperAshApp : Application() {
      */
     fun geminiEngineTarget(): ApiTarget? =
         if (settings.dictationEngine != Settings.ENGINE_GEMINI || useAccount()) null else geminiTarget()
+
+    /** Last dictation backup, on the user's own Deepgram key only (the account's Deepgram minutes are for meetings). */
+    fun deepgramDictationTarget(): ApiTarget? =
+        secure.get(SecureStore.DEEPGRAM_KEY)?.let { MeetingRoutes.pick(MeetingRoutes.DEEPGRAM, it, null, settings.serverUrl) }
 
     /** Ready to dictate: signed in (account mode) or an own key saved. */
     fun canDictate(): Boolean = groqTarget() != null || geminiTarget() != null

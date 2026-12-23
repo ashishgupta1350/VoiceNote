@@ -1583,7 +1583,8 @@
         "0": "Aus",
         "10": "10 Sekunden",
         "60": "1 Minute",
-        "900": "15 Minuten"
+        "900": "15 Minuten",
+        "604800": "Immer (während ich den PC nutze)"
       }
     }
   },
