@@ -53,7 +53,7 @@ test("highlightParts and countMatches find every case-insensitive match", () => 
   assert.equal(notes.countMatches(blocks, "speaker 2"), 1);
 });
 
-test("meetingMarkdown: Copy puts title, info, Key points, Summary and Transcript in order", () => {
+test("meetingMarkdown: Copy puts title, info, Summary, Key points and Transcript in order", () => {
   const md = notes.meetingMarkdown({
     title: "T",
     info: "1 Jan · 5 min",
@@ -61,5 +61,5 @@ test("meetingMarkdown: Copy puts title, info, Key points, Summary and Transcript
     summary: "Summary:\nOld.",
     transcript: "[00:00] Speaker 1: a",
   });
-  assert.equal(md, "# T\n\n1 Jan · 5 min\n\n# Key points\n\n## 1. A [00:00]\n- a\n\n# Summary\n\n## Overview\n\nOld.\n\n# Transcript\n\n[00:00] Speaker 1: a");
+  assert.equal(md, "# T\n\n1 Jan · 5 min\n\n# Summary\n\n## Overview\n\nOld.\n\n# Key points\n\n## 1. A [00:00]\n- a\n\n# Transcript\n\n[00:00] Speaker 1: a");
 });

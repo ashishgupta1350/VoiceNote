@@ -131,7 +131,7 @@ export function countMatches(blocks: TranscriptBlock[], query: string): number {
   }, 0);
 }
 
-/** The whole meeting as Markdown for Copy: title, info line, Key points, Summary, Transcript. */
+/** The whole meeting as Markdown for Copy and Export: title, info line, Summary, Key points, Transcript. */
 export function meetingMarkdown(m: {
   title: string;
   info: string;
@@ -140,9 +140,9 @@ export function meetingMarkdown(m: {
   transcript?: string;
 }): string {
   const blocks = [`# ${m.title}`, m.info];
-  if (m.keyPoints?.trim()) blocks.push(`# Key points\n\n${m.keyPoints.trim()}`);
   const summary = summaryMarkdown(m.summary || "");
   if (summary) blocks.push(`# Summary\n\n${summary}`);
+  if (m.keyPoints?.trim()) blocks.push(`# Key points\n\n${m.keyPoints.trim()}`);
   if (m.transcript?.trim()) blocks.push(`# Transcript\n\n${m.transcript.trim()}`);
   return blocks.filter(Boolean).join("\n\n");
 }

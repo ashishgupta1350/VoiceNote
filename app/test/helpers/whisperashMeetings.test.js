@@ -984,3 +984,18 @@ test("store: a pulled copy without keyPoints keeps local key points only while t
   assert.equal(store.get({ id }).keyPoints, "");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("notes v3: In brief and In detail come through as headings, and the merge fallback keeps both", () => {
+  const notes = parseMeetingNotes(
+    "Title: Orders API caching\n# Key points\n## Caching [02:10]\n- The team discussed a cache.\n# Summary\n**In brief:**\nA cache will be tried.\n\n### In detail\nPages are slow at peak.\n\n## Decisions\n- None recorded."
+  );
+  assert.equal(notes.summary, "## In brief\nA cache will be tried.\n\n## In detail\nPages are slow at peak.\n\n## Decisions\n- None recorded.");
+  const joined = joinPartSummaries([
+    "## In brief\nPart one in brief.\n\n## In detail\nPart one detail.\n\n## Decisions\n- A.",
+    "## In brief\nPart two in brief.\n\n## In detail\nPart two detail.\n\n## Open questions\n- Why?",
+  ]);
+  assert.equal(
+    joined,
+    "## In brief\nPart one in brief.\n\nPart two in brief.\n\n## In detail\nPart one detail.\n\nPart two detail.\n\n## Decisions\n- A.\n\n## Action items\n- None recorded.\n\n## Open questions\n- Why?"
+  );
+});

@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +77,7 @@ import com.whisperash.android.ui.GlassSheet
 import com.whisperash.android.ui.SheetRow
 import com.whisperash.android.ui.Segmented
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -331,9 +335,29 @@ private fun MeetingDetail(
     var confirmDelete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var transcriptOpen by remember { mutableStateOf(false) }
-    // Meetings: Key points (default when there are some) and Summary tabs.
+    // Meetings: Summary (In brief, then In detail; shown first) and Key points tabs.
     val hasKeyPoints = m.keyPoints.isNotBlank()
-    var tab by remember(m.id, hasKeyPoints) { mutableStateOf(if (hasKeyPoints) "keyPoints" else "summary") }
+    var tab by remember(m.id, hasKeyPoints) { mutableStateOf(if (m.summary.isBlank() && hasKeyPoints) "keyPoints" else "summary") }
+    // Notes written before notes v3 have no "In brief" section: offer to write them again.
+    val olderNotes = hasKeyPoints && !Regex("""(?im)^##\s+In brief\s*$""").containsMatchIn(m.summary)
+    // Export as PDF or Word: the system picker asks where to save; the file is written off the main thread.
+    val exportScope = rememberCoroutineScope()
+    fun exportTo(uri: android.net.Uri?, pdf: Boolean) {
+        if (uri == null) return
+        val markdown = MeetingExport.markdown(m.copy(title = title.ifBlank { m.kind.defaultTitle(m.createdMs) }), MeetingText.metaLine(m))
+        exportScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        if (pdf) MeetingExport.writePdf(markdown, out) else out.write(MeetingExport.docx(markdown))
+                    } ?: error("no stream")
+                }.isSuccess
+            }
+            Toast.makeText(context, if (ok) "Saved" else "Couldn't save the file", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MeetingExport.PDF_MIME)) { exportTo(it, pdf = true) }
+    val docxPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MeetingExport.DOCX_MIME)) { exportTo(it, pdf = false) }
     val edited = title.isNotBlank() && title.trim() != shownTitle.trim()
     fun saveTitle() {
         if (!edited) return
@@ -426,9 +450,18 @@ private fun MeetingDetail(
                 menu = false; saveTitle()
                 MeetingRecorderService.send(context, MeetingRecorderService.ACTION_RETRY, m.id, fresh = true, better = true)
             }
-            if (canRegenerate) SheetRow(if (m.kind.isDiary) "Regenerate entry" else "Regenerate key points", Ic.spark, Tone.Ai,
+            if (m.summary.isNotBlank() || hasKeyPoints || m.transcript.isNotBlank()) {
+                val name = title.ifBlank { m.kind.defaultTitle(m.createdMs) }
+                SheetRow("Export as PDF", Ic.share, sub = "Summary, key points and transcript, ready to print or send") {
+                    menu = false; saveTitle(); pdfPicker.launch(MeetingExport.fileName(name, "pdf"))
+                }
+                SheetRow("Export as Word", Ic.note, sub = "A .docx file you can edit in Word or Google Docs") {
+                    menu = false; saveTitle(); docxPicker.launch(MeetingExport.fileName(name, "docx"))
+                }
+            }
+            if (canRegenerate) SheetRow(if (m.kind.isDiary) "Regenerate entry" else "Regenerate notes", Ic.spark, Tone.Ai,
                 sub = if (m.kind.isDiary) "Write the entry again from the transcript, with key points, what happened, thoughts and to-dos"
-                    else "Write the key points and summary again from the transcript") {
+                    else "Write the summary and key points again from the transcript") {
                 menu = false; regenerate()
             }
             if (m.prevTranscript != null) SheetRow("Restore previous transcript", Ic.undo, sub = "The text from before the re-transcribe") {
@@ -466,7 +499,7 @@ private fun MeetingDetail(
             }
         } else if (m.summary.isNotBlank() || hasKeyPoints) {
             Spacer(Modifier.height(8.dp))
-            Segmented(listOf("keyPoints" to "Key points", "summary" to "Summary"), tab, { tab = it })
+            Segmented(listOf("summary" to "Summary", "keyPoints" to "Key points"), tab, { tab = it })
             Spacer(Modifier.height(10.dp))
             if (tab == "keyPoints" && hasKeyPoints) GlassCard(fill = G.TintTeal) {
                 AiLabel("Written by AI from the transcript")
@@ -476,7 +509,7 @@ private fun MeetingDetail(
                 OlderFormat(
                     if (m.summary.isNotBlank()) "This meeting was saved before detailed key points existed. Its earlier summary is on the Summary tab."
                     else "No key points yet.",
-                    if (canRegenerate) "Regenerate key points" else null,
+                    if (canRegenerate) "Regenerate notes" else null,
                 ) { regenerate() }
             } else if (m.summary.isNotBlank()) {
                 GlassCard(fill = G.TintTeal) {
@@ -484,8 +517,11 @@ private fun MeetingDetail(
                     Spacer(Modifier.height(12.dp))
                     NotesMarkdown(DiaryLook.meetingSummaryMarkdown(m.summary), sectionIcons = false)
                 }
+                if (olderNotes && canRegenerate) OlderFormat(
+                    "These notes were written in the older, shorter style. Regenerate them for a brief summary, a detailed account of the meeting and key points explained in full sentences.",
+                    "Regenerate notes") { regenerate() }
                 if (!hasKeyPoints && canRegenerate) OlderFormat(
-                    "Want the detailed key points and a fresh summary for this older meeting?", "Regenerate key points") { regenerate() }
+                    "Want the detailed key points and a fresh summary for this older meeting?", "Regenerate notes") { regenerate() }
             } else Meta("No summary yet.")
         }
         if (transcriptOpen) TranscriptSheet("Transcript", m.transcript) { transcriptOpen = false }

@@ -951,6 +951,30 @@ function setupWhisperAshMeetings() {
   ipcMain.handle("whisperash-meeting-retranscribe", guard((p) => m.retranscribe(p)));
   ipcMain.handle("whisperash-meeting-undo-retranscribe", guard((p) => m.undoRetranscribe(p)));
   ipcMain.handle("whisperash-meeting-regenerate-notes", guard((p) => m.regenerateNotes(p)));
+  // Export to PDF or Word: the renderer sends the meeting as Markdown; this asks where to save it.
+  ipcMain.handle("whisperash-meeting-export", async (event, p) => {
+    try {
+      const { exportMeeting } = require("./src/helpers/meetingExport");
+      const result = await exportMeeting(p || {}, {
+        dialog,
+        BrowserWindow,
+        parent: BrowserWindow.fromWebContents(event.sender),
+        fs: require("fs"),
+      });
+      return { ok: true, result };
+    } catch (err) {
+      debugLogger.warn("Meeting export failed", { error: err.message }, "meeting");
+      return { ok: false, error: err.message };
+    }
+  });
+  // Text size: zooms only the window that asks (the control panel), never the dictation pill.
+  // Electron keeps this zoom per window here and drops it on reload; the panel sets it again on load.
+  ipcMain.handle("whisperash-set-ui-zoom", (event, p) => {
+    const factor = Number(p && p.factor);
+    if (!Number.isFinite(factor) || factor < 0.5 || factor > 2) return false;
+    event.sender.setZoomFactor(factor);
+    return true;
+  });
   // The renderer cleans up both precise dictations and retries before saving.
   const { retranscribeDictation, CONSTANTS } = require("./src/helpers/whisperashMeetings");
   const { transcribeWithGemini4Live } = require("./src/helpers/whisperashLiveTranscription");

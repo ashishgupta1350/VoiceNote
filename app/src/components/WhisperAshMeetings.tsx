@@ -23,6 +23,7 @@ import {
   ArrowLeft,
   ChevronRight,
   Copy,
+  Download,
   FileText,
   Loader2,
   Mic,
@@ -389,19 +390,23 @@ function MeetingScreen({
   const shownTitle = diary ? diaryDisplayTitle(detail.title) : detail.title;
   const [titleDraft, setTitleDraft] = useState(shownTitle);
   const hasKeyPoints = !!detail.keyPoints?.trim();
-  const [tab, setTab] = useState<Tab>(hasKeyPoints || diary ? "keyPoints" : "summary");
+  const hasSummary = !!detail.summary?.trim();
+  // Notes written before notes v3 (on this PC or synced from the phone) have no "In brief" section.
+  const olderNotes = hasKeyPoints && !/^##\s+In brief\s*$/im.test(detail.summary || "");
+  // The summary (In brief, then In detail) comes first; key points are the topic-by-topic notes.
+  const [tab, setTab] = useState<Tab>(diary || (!hasSummary && hasKeyPoints) ? "keyPoints" : "summary");
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [jumpTo, setJumpTo] = useState<number | null>(null);
   const busy = detail.status === "transcribing" || !!progress?.stage;
   const notesBusy = progress?.stage === "notes" || progress?.stage === "summary";
 
   useEffect(() => setTitleDraft(shownTitle), [detail.id, shownTitle]);
-  // A meeting that gets key points (new, or regenerated) shows them.
+  // A meeting that gets notes (new, or regenerated) opens on its summary.
   const prevHasKeyPoints = useRef(hasKeyPoints);
   useEffect(() => {
-    if (hasKeyPoints && !prevHasKeyPoints.current) setTab("keyPoints");
+    if (hasKeyPoints && !prevHasKeyPoints.current && !diary) setTab("summary");
     prevHasKeyPoints.current = hasKeyPoints;
-  }, [hasKeyPoints]);
+  }, [hasKeyPoints, diary]);
 
   const act = async (fn: () => Promise<{ ok: boolean; error?: string }>, ok?: string) => {
     setMessage(null);
@@ -419,6 +424,22 @@ function MeetingScreen({
   };
 
   const regenerate = () => act(() => bridge.meetingRegenerateNotes(detail.id));
+  const exportAs = async (format: "pdf" | "docx") => {
+    setMessage(null);
+    const res = await bridge.meetingExport({
+      markdown: meetingMarkdown({
+        title: detail.title,
+        info: infoLine(detail),
+        keyPoints: detail.keyPoints,
+        summary: detail.summary,
+        transcript: detail.transcript,
+      }),
+      title: shownTitle || detail.title,
+      format,
+    });
+    if (!res.ok) setMessage(res.error || "Couldn't export.");
+    else if (res.result?.path) setMessage(`Saved to ${res.result.path}`);
+  };
   const openTranscript = (at: number | null = null) => {
     setJumpTo(at);
     setTranscriptOpen(true);
@@ -456,6 +477,21 @@ function MeetingScreen({
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" disabled={!detail.transcript && !detail.summary}>
+              <Download size={14} /> Export
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => void exportAs("pdf")}>
+              <FileText size={14} /> PDF (.pdf)
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportAs("docx")}>
+              <FileText size={14} /> Word (.docx)
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <Button size="sm" variant="ghost" aria-label="More actions">
               <MoreHorizontal size={16} />
             </Button>
@@ -463,7 +499,7 @@ function MeetingScreen({
           <DropdownMenuContent align="end">
             {!diary ? (
               <DropdownMenuItem disabled={!canRegenerate} onSelect={() => void regenerate()}>
-                <WandSparkles size={14} /> Regenerate key points
+                <WandSparkles size={14} /> Regenerate notes
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem disabled={!canRegenerateDiary} onSelect={() => void regenerateDiary()}>
@@ -542,8 +578,8 @@ function MeetingScreen({
           <div role="tablist" aria-label="Meeting notes" className="mt-6 flex gap-1 border-b border-border/70">
             {(
               [
-                ["keyPoints", "Key points"],
                 ["summary", "Summary"],
+                ["keyPoints", "Key points"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -605,7 +641,7 @@ function MeetingScreen({
                 }
                 action={
                   <Button size="sm" onClick={() => void regenerate()} disabled={!canRegenerate || notesBusy}>
-                    <WandSparkles size={14} /> Regenerate key points
+                    <WandSparkles size={14} /> Regenerate notes
                   </Button>
                 }
               />
@@ -615,11 +651,22 @@ function MeetingScreen({
           ) : summary ? (
             <>
               <MeetingMarkdown content={summary} />
+              {olderNotes && canRegenerate ? (
+                <div className="mt-8 flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+                  <span className="flex-1">
+                    These notes were written in the older, shorter style. Regenerate them for a brief summary, a detailed account of
+                    the meeting and key points explained in full sentences.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => void regenerate()}>
+                    <WandSparkles size={14} /> Regenerate notes
+                  </Button>
+                </div>
+              ) : null}
               {!hasKeyPoints && canRegenerate ? (
                 <div className="mt-8 flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
                   <span className="flex-1">Want the detailed key points and a fresh summary for this older meeting?</span>
                   <Button size="sm" variant="outline" onClick={() => void regenerate()}>
-                    <WandSparkles size={14} /> Regenerate key points
+                    <WandSparkles size={14} /> Regenerate notes
                   </Button>
                 </div>
               ) : null}

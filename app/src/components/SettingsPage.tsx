@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import WhisperAshAccountPanel from "./WhisperAshAccountPanel";
 import WhisperAshNoteLookSettings from "./WhisperAshNoteLookSettings";
+import WhisperAshDisplaySettings from "./WhisperAshDisplaySettings";
 import { getHindiScriptPreference, setHindiScriptPreference } from "../utils/hindiScript";
 import { LocalOffInstalledModels } from "./settings/LocalOffInstalledModels";
 import { Button } from "./ui/button";
@@ -3100,6 +3101,8 @@ export default function SettingsPage({
                 </SettingsPanelRow>
               </SettingsPanel>
             </div>
+
+            <WhisperAshDisplaySettings />
 
             <WhisperAshNoteLookSettings />
 

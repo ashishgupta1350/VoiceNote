@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "../icons";
+import { ArrowLeft, X } from "../icons";
 import { cn } from "../lib/utils";
 import { blurBehindOverlays } from "./overlayBlur";
 import { InfoBox } from "./InfoBox";
@@ -159,8 +159,12 @@ export default function SidebarModal<T extends string>({
                   <span className="sr-only">{notice.description}</span>
                 </InfoBox>
               )}
-              <DialogPrimitive.Close className="rounded-md p-1.5 opacity-40 ring-offset-background transition-[opacity,background-color] hover:opacity-100 bg-transparent hover:bg-muted dark:hover:bg-surface-raised outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1">
-                <X className="h-3.5 w-3.5 text-muted-foreground" />
+              {/* Easy to spot: users missed the faint 14 px cross. Esc also closes. */}
+              <DialogPrimitive.Close
+                title={`${t("common.close")} (Esc)`}
+                className="rounded-full p-1.5 text-foreground/80 bg-muted/70 dark:bg-surface-2 ring-offset-background transition-colors hover:text-foreground hover:bg-muted dark:hover:bg-surface-raised outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1"
+              >
+                <X className="h-4 w-4" />
                 <span className="sr-only">{t("common.close")}</span>
               </DialogPrimitive.Close>
             </div>
@@ -172,6 +176,19 @@ export default function SidebarModal<T extends string>({
               <div
                 className={`${actualSidebarWidth} shrink-0 border-e border-border/70 dark:border-border-subtle flex flex-col bg-surface-1 transition-[width] duration-200 ease-out`}
               >
+                {/* Back to the app: closes the panel, like the cross and Esc. */}
+                <div className={isCompact ? "flex justify-center px-1.5 pt-3" : "px-2 pt-3"}>
+                  <DialogPrimitive.Close
+                    title={isCompact ? t("common.back") : undefined}
+                    className={`flex items-center rounded-md text-xs text-muted-foreground dark:text-foreground/75 transition-colors duration-100 hover:text-foreground hover:bg-muted/50 dark:hover:bg-surface-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+                      isCompact ? "justify-center p-2" : "w-full gap-2 px-2 py-1.5"
+                    }`}
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0" />
+                    {isCompact ? <span className="sr-only">{t("common.back")}</span> : <span>{t("common.back")}</span>}
+                  </DialogPrimitive.Close>
+                </div>
+
                 {/* Identity / custom header */}
                 {(isCompact ? compactHeader : header) && (
                   <div className={isCompact ? "flex justify-center px-1.5 pt-4" : "px-4 pt-5 pb-1"}>

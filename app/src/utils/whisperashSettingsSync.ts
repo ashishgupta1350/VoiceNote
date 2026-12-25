@@ -200,7 +200,7 @@ export interface WhisperAshMeetingSummary {
 }
 
 export interface WhisperAshMeetingDetail extends WhisperAshMeetingSummary {
-  /** Markdown: overview, Decisions, Action items, Open questions (older meetings: the v1 summary). */
+  /** Markdown: In brief, In detail, Decisions, Action items, Open questions (older: an overview, or the v1 summary). */
   summary: string;
   /** Markdown: "## n. Topic [mm:ss]" sections in discussion order; "" for older meetings. */
   keyPoints?: string;
@@ -284,6 +284,14 @@ export interface WhisperAshBridge {
   meetingUndoRetranscribe: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshMeetingDetail | null>>;
   /** Writes Key points + Summary again from the saved transcript. */
   meetingRegenerateNotes: (id: string) => Promise<WhisperAshMeetingResult<WhisperAshMeetingSummary>>;
+  /** Zooms the calling window (text size); false when the factor is out of range. */
+  setUiZoom?: (factor: number) => Promise<boolean>;
+  /** Saves the meeting (as Markdown) to a PDF or Word file the user picks. */
+  meetingExport: (payload: {
+    markdown: string;
+    title: string;
+    format: "pdf" | "docx";
+  }) => Promise<WhisperAshMeetingResult<{ ok: true; path?: string; cancelled?: boolean }>>;
   /** Gemini on a dictation's saved audio; the caller cleans it up and saves it. */
   retranscribeDictation: (id: number) => Promise<WhisperAshMeetingResult<{ rawText: string; model: string }>>;
   transcribePrecise: (payload: {

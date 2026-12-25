@@ -1726,6 +1726,9 @@ contextBridge.exposeInMainWorld("whisperash", {
   meetingRetranscribe: (id) => ipcRenderer.invoke("whisperash-meeting-retranscribe", { id }),
   meetingUndoRetranscribe: (id) => ipcRenderer.invoke("whisperash-meeting-undo-retranscribe", { id }),
   meetingRegenerateNotes: (id) => ipcRenderer.invoke("whisperash-meeting-regenerate-notes", { id }),
+  meetingExport: (payload) => ipcRenderer.invoke("whisperash-meeting-export", payload),
+  // Text size of the calling window (Settings > Preferences > Text size, Ctrl + plus / minus / 0).
+  setUiZoom: (factor) => ipcRenderer.invoke("whisperash-set-ui-zoom", { factor }),
   retranscribeDictation: (id) => ipcRenderer.invoke("whisperash-retranscribe-dictation", { id }),
   transcribePrecise: (payload) => ipcRenderer.invoke("whisperash-transcribe-precise", payload),
   meetingTakeHotkey: () => ipcRenderer.invoke("whisperash-meeting-take-hotkey"),
