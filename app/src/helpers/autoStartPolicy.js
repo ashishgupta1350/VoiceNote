@@ -39,6 +39,30 @@ function needsHiddenFlagMigration({ platform, loginItemSettings }) {
   return !!loginItemSettings.executableWillLaunchAtLogin && !loginItemSettings.openAtLogin;
 }
 
+// The app was renamed (WhisperAsh.exe -> VoiceNote.exe) and an upgrade installs the new exe beside where the
+// old one was, so the Run entry under our value name still starts the old file: Windows tries a file that is
+// gone and the setting reads as off. getLoginItemSettings only lists entries for the path it is asked about,
+// so the caller asks again with the old exe's path (`previousLoginItemSettings`). An entry the user left
+// enabled is re-pointed at this executable; one they turned off in Task Manager (enabled: false) stays off.
+const PRE_RENAME_EXECUTABLE = "WhisperAsh.exe";
+
+function needsExecutablePathMigration({
+  platform,
+  loginItemSettings,
+  previousLoginItemSettings,
+  execPath,
+}) {
+  if (platform !== "win32" || !previousLoginItemSettings) return false;
+  if (loginItemSettings && loginItemSettings.executableWillLaunchAtLogin) return false;
+  const norm = (p) =>
+    String(p || "")
+      .replace(/^"|"$/g, "")
+      .toLowerCase();
+  return (previousLoginItemSettings.launchItems || []).some(
+    (item) => item && item.enabled !== false && item.path && norm(item.path) !== norm(execPath)
+  );
+}
+
 // Whether the session started this process rather than the user.
 function wasLaunchedHidden({ platform, argv, loginItemSettings }) {
   if (platform === "darwin") return !!loginItemSettings.wasOpenedAtLogin;
@@ -77,6 +101,8 @@ module.exports = {
   getLoginItemArgs,
   resolveAutoStartState,
   needsHiddenFlagMigration,
+  PRE_RENAME_EXECUTABLE,
+  needsExecutablePathMigration,
   wasLaunchedHidden,
   getRelaunchOptions,
   getRelaunchWaiter,

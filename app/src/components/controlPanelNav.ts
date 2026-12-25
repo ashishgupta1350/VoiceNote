@@ -24,7 +24,7 @@ export function useControlPanelNavItems(): ControlPanelNavItem[] {
     { id: "meetings", label: t("sidebar.meetings"), icon: Users },
     { id: "whisperash-notes", label: "Notes", icon: NotebookPen },
     { id: "diaries", label: "Diaries", icon: Mic },
-    { id: "whisperash-ask", label: "Ask WhisperAsh", icon: Sparkles },
+    { id: "whisperash-ask", label: "Ask VoiceNote", icon: Sparkles },
     { id: "dictionary", label: t("sidebar.dictionary"), icon: BookOpen },
     { id: "insights", label: t("sidebar.usage", { defaultValue: "Usage" }), icon: BarChart3, footer: true },
   ];

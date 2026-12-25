@@ -89,6 +89,69 @@ object NoteQuery {
     }
 }
 
+/**
+ * Voice notes saved twice by the old recording screen: Done finished the recording twice, so two notes were made
+ * a few milliseconds apart (289 ms at most in the user's notes) and only one of them got the recording.
+ * Finds those pairs and picks the copy to keep; the other goes to the recycle bin.
+ */
+object DuplicateNotes {
+    const val SAME_MS = 1_000L       // the two copies are made within this; a person can't make two notes this fast
+    const val TOUCHED_MS = 60_000L   // changed this long after it was made: the user worked on it (writing takes < 30 s)
+
+    data class Pair(val keep: Note, val drop: Note)
+
+    private fun Note.empty() = title.isBlank() && body.isBlank() && audio.isEmpty()
+    private fun Note.voice() = raw.isNotBlank() || audio.isNotEmpty()
+    private fun Note.touched() = editedMs - createdMs > TOUCHED_MS
+
+    /** Pairs in the notes that are not binned or locked. [busy]: notes still being written (left alone). */
+    fun find(notes: List<Note>, busy: Set<String> = emptySet()): List<Pair> {
+        val live = notes.filter { it.binnedAt == null && !it.locked && it.id !in busy }.sortedBy { it.createdMs }
+        val out = ArrayList<Pair>()
+        val used = HashSet<String>()
+        for (i in live.indices) {
+            val a = live[i]
+            if (a.id in used) continue
+            for (j in i + 1 until live.size) {
+                val b = live[j]
+                if (b.createdMs - a.createdMs > SAME_MS) break
+                if (b.id in used) continue
+                val pick = choose(a, b) ?: continue
+                out += pick; used += a.id; used += b.id
+                break
+            }
+        }
+        return out
+    }
+
+    /**
+     * Which copy stays: a non-empty one over an empty one, the one the user worked on later, the one holding the
+     * recording, then the longer text. Null when they are not a double save, or when both were worked on.
+     */
+    fun choose(a: Note, b: Note): Pair? {
+        if (!(a.voice() || b.voice() || a.empty() || b.empty())) return null   // two typed notes: not this bug
+        if (a.empty() && b.empty()) return null
+        if (a.empty()) return Pair(b, a)
+        if (b.empty()) return Pair(a, b)
+        if (a.touched() && b.touched()) return null
+        if (a.touched() != b.touched()) return if (a.touched()) Pair(a, b) else Pair(b, a)
+        if (a.audio.isEmpty() != b.audio.isEmpty()) return if (a.audio.isNotEmpty()) Pair(a, b) else Pair(b, a)
+        return if (b.body.length > a.body.length) Pair(b, a) else Pair(a, b)
+    }
+
+    /**
+     * What to save for one pair: the kept copy (given the recording if only the other copy has it) and the other
+     * copy moved to the recycle bin. Binning syncs, so the copy disappears on the computer too and stays
+     * restorable for [NoteQuery.BIN_DAYS] days.
+     */
+    fun resolve(p: Pair, now: Long): List<Note> {
+        val move = p.keep.audio.isEmpty() && p.drop.audio.isNotEmpty()
+        val keep = if (move) p.keep.copy(audio = p.drop.audio) else null
+        val drop = p.drop.copy(binnedAt = now, audio = if (move) emptyList() else p.drop.audio)
+        return listOfNotNull(keep, drop)
+    }
+}
+
 /** Nested folders as a flat, indented list for the side menu. */
 object FolderTree {
     data class Row(val folder: Folder, val depth: Int)

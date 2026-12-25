@@ -1,7 +1,7 @@
 {
   "name": "open-whispr",
-  "version": "1.13.4",
-  "description": "WhisperAsh: Windows voice dictation with Groq Whisper and Cloudflare sync (fork of OpenWhispr)",
+  "version": "1.13.5",
+  "description": "VoiceNote (formerly WhisperAsh): Windows voice dictation with Groq Whisper and Cloudflare sync (fork of OpenWhispr)",
   "main": "main.js",
   "private": true,
   "engines": {
@@ -239,5 +239,5 @@
     "shell-quote": "1.12.0",
     "tmp": "0.2.7"
   },
-  "productName": "WhisperAsh"
+  "productName": "VoiceNote"
 }

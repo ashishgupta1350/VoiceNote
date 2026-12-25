@@ -140,7 +140,7 @@ test("account mode uses the gateway with purpose assistant; limits are not retri
   const seen = [];
   let fetchImpl = async (url, init) => {
     seen.push({ url, headers: init.headers });
-    return { ok: false, status: 429, json: async () => ({ error: { code: "assistant_limit", message: "You've asked WhisperAsh 100 questions today." } }) };
+    return { ok: false, status: 429, json: async () => ({ error: { code: "assistant_limit", message: "You've asked VoiceNote 100 questions today." } }) };
   };
   await assert.rejects(
     A.answer({ fetchImpl, keys: {}, account: { base: "https://acct.test/", token: "tok" }, request: { contents: [] } }),
@@ -160,7 +160,7 @@ test("account mode uses the gateway with purpose assistant; limits are not retri
   });
   assert.equal(out.text, "From Groq");
   assert.equal(out.noWeb, true);
-  await assert.rejects(A.answer({ fetchImpl, keys: {}, account: null, request: { contents: [] } }), /Sign in to WhisperAsh/);
+  await assert.rejects(A.answer({ fetchImpl, keys: {}, account: null, request: { contents: [] } }), /Sign in to VoiceNote/);
 });
 
 test("chats persist per account, sync as kind chats, and last write wins", () => {

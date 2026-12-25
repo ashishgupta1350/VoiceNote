@@ -38,7 +38,7 @@ object RetranscribeErrors {
         e is MissingRecordingException || e is NoGeminiException -> e.message!!
         e is NoSpeechException -> "No speech was found in this recording."
         e is ApiException && e.code == "timeout" -> "Gemini took too long — try again later"
-        e is ApiException && e.provider == "WhisperAsh" && !e.message.isNullOrBlank() -> e.message!!
+        e is ApiException && e.provider == "VoiceNote" && !e.message.isNullOrBlank() -> e.message!!
         e is ApiException && e.status == 0 -> "No connection. Try again when you're online."
         e is ApiException && (e.status == 401 || e.status == 403) -> "${e.provider} refused the key. Check it in Settings."
         e is ApiException && e.status == 429 -> "${e.provider} is busy or out of quota. Try again later."

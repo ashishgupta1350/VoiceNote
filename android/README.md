@@ -1,8 +1,8 @@
-# WhisperAsh for Android
+# VoiceNote for Android (formerly WhisperAsh)
 
 A voice keyboard for your phone. Tap the mic in any app (WhatsApp, Gmail, Chrome...) and the
 cleaned-up text appears where you're typing. It uses the same Groq models, prompts, Hindi/Hinglish
-rules and account as WhisperAsh on your PC.
+rules and account as VoiceNote on your PC.
 
 - **Keyboard:** a big mic key. Tap to start and tap to finish, or hold it while you talk and let go.
   ✕ cancels, ↶ Undo removes what was just inserted. 🌐 goes back to your normal keyboard (hold it
@@ -14,25 +14,26 @@ rules and account as WhisperAsh on your PC.
   only has to upload a small file. Short clean phrases skip cleanup.
 - **Backups:** if Gemini fails, Groq is used, then Gemini on the recording, then Deepgram, with the keys you saved.
 - **Music** from other apps pauses while you dictate and resumes after.
-- **Keys:** none needed: sign in and the WhisperAsh server's keys are used, within a daily word
+- **Keys:** none needed: sign in and the VoiceNote server's keys are used, within a daily word
   allowance. With *My own API keys* instead, your Groq key (and an optional Gemini backup key) are
   typed into the app and stored encrypted with the Android Keystore; never in the code, never synced.
 
 ## Put it on your phone (sideload)
 
-1. Copy `android\app\build\outputs\apk\release\app-release.apk` to your phone (USB, Google
+1. Download `VoiceNote.apk` from the [latest release](https://github.com/ashishgupta1350/VoiceNote/releases/latest)
+   on the phone, or copy `android\app\build\outputs\apk\release\app-release.apk` to it (USB, Google
    Drive, or email it to yourself).
 2. On the phone, open the file. If Android asks, allow "Install unknown apps" for the app you
    opened it from (Files, Drive or Chrome), then tap **Install**.
    Play Protect may warn that the app is unknown: tap **More details → Install anyway**.
-3. Open **WhisperAsh** and follow the checklist on the first screen:
-   1. **Turn on the WhisperAsh keyboard** (opens Android's keyboard list; switch WhisperAsh on and accept the notice).
+3. Open **VoiceNote** and follow the checklist on the first screen:
+   1. **Turn on the VoiceNote keyboard** (opens Android's keyboard list; switch VoiceNote on and accept the notice).
    2. **Allow the microphone.**
-   3. **Sign in** with your WhisperAsh email and password (Account tab, or "New account"). That's
-      all: dictation runs on the WhisperAsh server with a daily word allowance shown on Home, and
+   3. **Sign in** with your VoiceNote email and password (Account tab, or "New account"). That's
+      all: dictation runs on the VoiceNote server with a daily word allowance shown on Home, and
       your PC's history, dictionary and settings sync. Prefer your own keys? Settings → Speech
       engine → *My own API keys*, then add a Groq key (and optionally a Gemini key for backup).
-   4. **Switch to WhisperAsh** (or tap 🌐 on any keyboard).
+   4. **Switch to VoiceNote** (or tap 🌐 on any keyboard).
 
 Or with a USB cable and USB debugging on, from this folder:
 
@@ -41,7 +42,7 @@ Or with a USB cable and USB debugging on, from this folder:
 ```
 
 Android shows a notice when you turn on any third-party keyboard saying it "may be able to collect
-all the text you type". WhisperAsh only sends audio to Groq (or Gemini and Deepgram, if you added a key) and your
+all the text you type". VoiceNote only sends audio to Groq (or Gemini and Deepgram, if you added a key) and your
 history to your own sync server.
 
 ## Build

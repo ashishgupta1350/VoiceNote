@@ -348,29 +348,20 @@ class NoteMaker(private val app: WhisperAshApp) {
     // ---------- voice parts ----------
     /**
      * A recorded voice part: speech → text (no cleanup) → written the way it was said, added to the note (or the
-     * whole note when it is still empty), with the recording attached as a playable clip (kept on this phone only).
+     * whole note when it is still empty). Notes keep only the text: the recording is deleted once it is written
+     * down (clips in older notes stay playable until removed).
      */
     fun addVoice(noteId: String, rec: Recording): Note {
-        val r = app.engine.process(rec, null, System.currentTimeMillis(), skipCleanup = true, keepAudio = true)
-        val clip = r.audioPath?.let { attach(it, rec.durationMs) }
+        val r = app.engine.process(rec, null, System.currentTimeMillis(), skipCleanup = true, keepAudio = false)
         val note = app.db.note(noteId) ?: throw IllegalStateException("The note was deleted.")
-        val withClip = if (clip != null) note.copy(audio = note.audio + clip) else note
         val words = Prompts.fixSpokenEmails(r.rawText.trim())
         if (words.isEmpty()) throw NoSpeechException()
-        return if (withClip.body.isBlank()) {
+        return if (note.body.isBlank()) {
             val s = app.settings
             val out = ask(NotePrompts.system(false, s.language, s.hindiScript, dictionary()), "<note>\n$words\n</note>", tokensFor(words))
             val (title, body) = if (out != null) NotePrompts.parse(Prompts.fixSpokenEmails(out), words) else NotePrompts.fallbackTitle(words) to words
-            app.db.saveNote(withClip.copy(title = withClip.title.ifBlank { title }, body = body, raw = (withClip.raw + "\n\n" + words).trim()))
-        } else append(withClip, words)
-    }
-
-    /** Moves a kept recording out of the dictation store (so pruning never takes it) into the note's audio folder. */
-    private fun attach(path: String, durationMs: Long): AudioClip? {
-        val src = java.io.File(path)
-        val dir = java.io.File(app.filesDir, "note-audio").apply { mkdirs() }
-        val dst = java.io.File(dir, src.name)
-        return if (src.renameTo(dst)) AudioClip(dst.path, durationMs, System.currentTimeMillis()) else null
+            app.db.saveNote(note.copy(title = note.title.ifBlank { title }, body = body, raw = (note.raw + "\n\n" + words).trim()))
+        } else append(note, words)
     }
 
     fun removeClip(note: Note, clip: AudioClip): Note {

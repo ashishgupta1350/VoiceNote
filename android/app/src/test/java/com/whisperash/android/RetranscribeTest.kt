@@ -66,10 +66,10 @@ class RetranscribeTest {
         assertEquals("Gemini took too long — try again later",
             RetranscribeErrors.message(ApiException(408, "Gemini", "Gemini took too long — try again later", "timeout")))
         assertEquals("Gemini took too long — try again later",
-            RetranscribeErrors.message(ApiException(408, "WhisperAsh", "Gemini took too long — try again later", "timeout")))
+            RetranscribeErrors.message(ApiException(408, "VoiceNote", "Gemini took too long — try again later", "timeout")))
         // Account answers keep the server's words.
         assertEquals("You've used your 2,000 words for today.",
-            RetranscribeErrors.message(ApiException(429, "WhisperAsh", "You've used your 2,000 words for today.", "word_limit")))
+            RetranscribeErrors.message(ApiException(429, "VoiceNote", "You've used your 2,000 words for today.", "word_limit")))
         assertEquals("No connection. Try again when you're online.", RetranscribeErrors.message(ApiException(0, "Gemini", "No connection to Gemini (x)")))
         assertEquals("Gemini refused the key. Check it in Settings.", RetranscribeErrors.message(ApiException(403, "Gemini", "Gemini 403: denied")))
         assertEquals("Gemini is busy or out of quota. Try again later.", RetranscribeErrors.message(ApiException(429, "Gemini", "Gemini 429")))
@@ -80,7 +80,7 @@ class RetranscribeTest {
     @Test fun dictationPromptFollowsTheScriptChoice() {
         assertTrue(Retranscribe.prompt("roman", emptyList()).contains("Never use Devanagari"))
         assertTrue(Retranscribe.prompt("devanagari", emptyList()).contains("Hindi words in Devanagari"))
-        assertTrue(Retranscribe.prompt("roman", listOf("WhisperAsh")).endsWith("WhisperAsh."))
+        assertTrue(Retranscribe.prompt("roman", listOf("VoiceNote")).endsWith("VoiceNote."))
         assertFalse(Retranscribe.prompt("roman", emptyList()).contains("Spell these"))
     }
 

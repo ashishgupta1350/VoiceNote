@@ -140,7 +140,7 @@ class DiaryAddJob(private val app: WhisperAshApp) {
         val engines = MeetingEngines(app, better, m.kind, m.diaryOwner)
         val audioEngines = engines.audio()
         if (audioEngines.isEmpty()) {
-            fail(m.id, "Sign into the diary's WhisperAsh account or add a Gemini key in Settings, then tap Retry.", better)
+            fail(m.id, "Sign into the diary's VoiceNote account or add a Gemini key in Settings, then tap Retry.", better)
             return
         }
         val chain = MeetingChain(audioEngines, engines.text(), kind = m.kind, log = { Log.w(MeetingChain.TAG, it) })
@@ -153,7 +153,7 @@ class DiaryAddJob(private val app: WhisperAshApp) {
             val text = try {
                 transcribeSegment(chain, dir, seg, fresh = better, progress = progress, engineResults = engineResults)
             } catch (e: MeetingStopped) {
-                fail(m.id, e.message ?: "Stopped by WhisperAsh.", better); return
+                fail(m.id, e.message ?: "Stopped by VoiceNote.", better); return
             } catch (e: MeetingFailed) {
                 fail(m.id, if (better) "Re-transcribe didn't work (${e.detail}). The old transcript is kept." else e.message ?: "Transcription failed.", better); return
             } catch (e: Exception) {
@@ -243,7 +243,7 @@ class DiaryRegenerateJob(private val app: WhisperAshApp) {
         val m = app.db.meeting(id)?.takeIf { it.kind.isDiary && it.status == "done" && it.transcript.isNotBlank() } ?: return
         val engines = MeetingEngines(app, false, m.kind, m.diaryOwner).text()
         if (engines.isEmpty()) {
-            app.db.saveMeeting(m.copy(error = "Sign into the diary's WhisperAsh account or add a Gemini key in Settings to write the entry."))
+            app.db.saveMeeting(m.copy(error = "Sign into the diary's VoiceNote account or add a Gemini key in Settings to write the entry."))
             return
         }
         progress("Writing the diary entry…")

@@ -738,6 +738,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "whisperash.db", null, 8)
         return out
     }
 
+    /**
+     * Notes keep only their text: drops every note's recording links and deletes the note-audio folder.
+     * Recordings never synced, so the notes are not marked for upload. Safe to run on every start.
+     */
+    fun clearNoteAudio(filesDir: java.io.File) {
+        writableDatabase.execSQL("UPDATE notes SET audio = NULL WHERE audio IS NOT NULL")
+        java.io.File(filesDir, "note-audio").deleteRecursively()
+    }
+
     fun clearHistoryAudio(id: String) {
         writableDatabase.execSQL("UPDATE history SET audio_path = NULL WHERE id = ?", arrayOf<Any?>(id))
     }

@@ -100,7 +100,7 @@ class WhisperAshSync {
       if (!fs.existsSync(this.tokenPath)) return null;
       return safeStorage.decryptString(fs.readFileSync(this.tokenPath));
     } catch (err) {
-      debugLogger.warn("WhisperAsh token unreadable", { error: err.message });
+      debugLogger.warn("VoiceNote token unreadable", { error: err.message });
       return null;
     }
   }
@@ -177,7 +177,7 @@ class WhisperAshSync {
       this.plan = data.plan || null;
       this._emitState();
     } catch (err) {
-      debugLogger.warn("WhisperAsh plan refresh failed", { error: err.message });
+      debugLogger.warn("VoiceNote plan refresh failed", { error: err.message });
     }
     return this.plan || null;
   }
@@ -286,7 +286,7 @@ class WhisperAshSync {
     try {
       await this._request("/auth/logout");
     } catch (err) {
-      debugLogger.warn("WhisperAsh logout request failed (token removed locally anyway)", {
+      debugLogger.warn("VoiceNote logout request failed (token removed locally anyway)", {
         error: err.message,
       });
     }
@@ -362,7 +362,7 @@ class WhisperAshSync {
         this.config.lastSyncAt = this.status.lastSyncAt;
         if (this.useAccount()) this.refreshPlan();
         this._writeConfig();
-        debugLogger.info("WhisperAsh sync done", { reason });
+        debugLogger.info("VoiceNote sync done", { reason });
       } catch (err) {
         const offline = err.name === "AbortError" || /fetch failed|ENOTFOUND|ECONNREFUSED/i.test(err.message);
         this.status = {
@@ -374,7 +374,7 @@ class WhisperAshSync {
           this._clearToken();
           this.status.lastError = "Session expired: please log in again";
         }
-        debugLogger.warn("WhisperAsh sync failed", { reason, error: err.message });
+        debugLogger.warn("VoiceNote sync failed", { reason, error: err.message });
       } finally {
         this._emitState();
       }
@@ -560,11 +560,11 @@ class WhisperAshSync {
         this._clearDirty([row]);
       } catch (err) {
         if (err.status === 400 && err.message === "invalid_item") {
-          debugLogger.info("WhisperAsh server does not support recording sync yet", { kind });
+          debugLogger.info("VoiceNote server does not support recording sync yet", { kind });
           return;
         }
         if (err.status === 400 && err.message === "item_too_large") {
-          debugLogger.warn("WhisperAsh meeting too large to sync", { id: row.id });
+          debugLogger.warn("VoiceNote meeting too large to sync", { id: row.id });
           this._clearDirty([row]);
           continue;
         }

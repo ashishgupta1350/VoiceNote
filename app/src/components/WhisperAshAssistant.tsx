@@ -60,7 +60,7 @@ function Message({ m, streamText }: { m: WhisperAshChatMessage; streamText?: str
   const text = m.pending ? (streamText ?? m.text) : m.text;
   return (
     <div className="max-w-[92%]">
-      <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Sparkles size={12} /> WhisperAsh</div>
+      <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Sparkles size={12} /> VoiceNote</div>
       {text ? (
         <div className="text-sm leading-relaxed"><MarkdownRenderer content={text} /></div>
       ) : m.pending ? (
@@ -248,10 +248,10 @@ export default function WhisperAshAssistant() {
         </div>
       </aside>
 
-      <section aria-label="Ask WhisperAsh" className="flex min-h-0 min-w-0 flex-col">
+      <section aria-label="Ask VoiceNote" className="flex min-h-0 min-w-0 flex-col">
         <div className="space-y-2 border-b border-border px-5 py-3">
           <div className="flex items-center gap-2">
-            <h2 className="truncate text-base font-semibold">{chat?.title || "Ask WhisperAsh"}</h2>
+            <h2 className="truncate text-base font-semibold">{chat?.title || "Ask VoiceNote"}</h2>
           </div>
           <div className="flex flex-wrap items-center gap-1.5" aria-label="What this chat can read">
             <button type="button" aria-pressed={context.notes} className={chip(context.notes)} onClick={() => toggle("notes")}>
@@ -327,7 +327,7 @@ export default function WhisperAshAssistant() {
         <div className="border-t border-border px-5 py-3">
           {message && <p role="status" className="mx-auto mb-2 max-w-3xl text-sm text-destructive">{message}</p>}
           <form className="mx-auto flex max-w-3xl items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <textarea aria-label="Ask WhisperAsh" rows={1} placeholder="Ask anything… (Shift+Enter for a new line)"
+            <textarea aria-label="Ask VoiceNote" rows={1} placeholder="Ask anything… (Shift+Enter for a new line)"
               className="max-h-40 min-h-10 flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
               value={input} onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} />

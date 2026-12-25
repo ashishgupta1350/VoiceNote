@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import com.whisperash.android.ui.AiLabel
 import com.whisperash.android.ui.BackBar
 import com.whisperash.android.ui.Btn
 import com.whisperash.android.ui.BtnKind
+import com.whisperash.android.ui.CenteredScrollColumn
 import com.whisperash.android.ui.Chip
 import com.whisperash.android.ui.G
 import com.whisperash.android.ui.GlassCard
@@ -93,7 +95,7 @@ fun MeetingsTab(
 ) {
     val context = LocalContext.current
     val live by MeetingRecorderService.state.collectAsState()
-    var openId by remember { mutableStateOf<String?>(null) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }   // kept when the phone is turned
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
     val owner = if (kind.isDiary) app.settings.userId else ""
@@ -265,10 +267,7 @@ private fun RecordingView(live: MeetingLive, diary: Boolean, addingTitle: String
     var confirmCancel by remember { mutableStateOf(false) }
     // A diary entry is made (or added to) on Finish, from everything said between pauses.
     val finish = if (diary) "Finish" else "Stop"
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = bottomClearance()),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
+    CenteredScrollColumn(Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = bottomClearance())) {
         if (addingTitle != null) {
             Meta("Adding to", Modifier.padding(bottom = 2.dp))
             Text(addingTitle, style = G.ItemTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -372,7 +371,7 @@ private fun MeetingDetail(
             GlassCard(fill = G.TintTeal) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spinner(); Spacer(Modifier.width(12.dp))
-                    Column { AiLabel("WhisperAsh"); Text(progress, style = G.ItemTitle) }
+                    Column { AiLabel("VoiceNote"); Text(progress, style = G.ItemTitle) }
                 }
             }
             Spacer(Modifier.height(10.dp))

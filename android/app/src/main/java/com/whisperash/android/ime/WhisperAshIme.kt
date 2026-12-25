@@ -124,7 +124,7 @@ class WhisperAshIme : InputMethodService() {
             setTypingMode(false)
             if (state == State.IDLE && !passwordField && hasMic() && hasKey()) startRecording()
         }.apply { contentDescription = "Dictate" }
-        val gear = iconKey("⚙") { openApp(null) }.apply { contentDescription = "WhisperAsh settings" }
+        val gear = iconKey("⚙") { openApp(null) }.apply { contentDescription = "VoiceNote settings" }
         top.addView(scriptChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { leftMargin = dp(4) })
         top.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(topMic, LinearLayout.LayoutParams(dp(46), dp(40)))
@@ -474,7 +474,7 @@ class WhisperAshIme : InputMethodService() {
         status.text = when {
             passwordField -> "Dictation is off in password fields"
             !hasMic() -> "Tap here to allow the microphone"
-            !hasKey() -> if (app.useAccount()) "Tap here to sign in to WhisperAsh" else "Tap here to add your Groq key"
+            !hasKey() -> if (app.useAccount()) "Tap here to sign in to VoiceNote" else "Tap here to add your Groq key"
             typingMode -> ""
             else -> "Tap the mic, or hold it while you talk"
         }
@@ -619,8 +619,8 @@ class WhisperAshIme : InputMethodService() {
         val ic = currentInputConnection
         if (ic == null || !isInputViewShown) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("WhisperAsh", text))
-            Toast.makeText(this, "WhisperAsh: text copied", Toast.LENGTH_SHORT).show()
+            cm.setPrimaryClip(ClipData.newPlainText("VoiceNote", text))
+            Toast.makeText(this, "VoiceNote: text copied", Toast.LENGTH_SHORT).show()
             return
         }
         val selected = ic.getSelectedText(0)

@@ -27,7 +27,7 @@ data class AccountPlan(
     val periodWord get() = if (period == "week") "this week" else "today"
     /** "1,240 of 2,000 words left today" / "No limit: your own key" / "Paused by the admin". */
     fun summary(): String = when {
-        status == "blocked" -> "Your account is paused. Contact the WhisperAsh admin."
+        status == "blocked" -> "Your account is paused. Contact the VoiceNote admin."
         ownGroqKey -> "No word limit: your account uses a key the admin set for you."
         else -> "%,d of %,d words left %s".format(left, limit, periodWord)
     }
@@ -41,7 +41,7 @@ data class AccountPlan(
 
     /** "87 of 120 meeting minutes left today", or null when the server sent no meeting limit. */
     fun meetingSummary(): String? = when {
-        status == "blocked" -> "Your account is paused. Contact the WhisperAsh admin."
+        status == "blocked" -> "Your account is paused. Contact the VoiceNote admin."
         meetingLimitMin < 0 || meetingLeftMin < 0 -> null
         else -> "%,d of %,d meeting minutes left today".format(meetingLeftMin, meetingLimitMin)
     }

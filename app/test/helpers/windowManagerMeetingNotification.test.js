@@ -1095,7 +1095,7 @@ test("a queued or undelivered navigation keeps its note session pending", async 
   manager._meetingNavigationOperation = null;
 });
 
-test("WhisperAsh: manual meeting starts go to Record meeting; the hotkey toggles", async () => {
+test("VoiceNote: manual meeting starts go to Record meeting; the hotkey toggles", async () => {
   let starts = 0;
   const requests = [];
   const manager = createNormalWindowManager();

@@ -116,7 +116,7 @@ $summary"""
 
     @Test fun accountRefusalStopsWithoutFallback() {
         val writer = MeetingNotesWriter(listOf(
-            engine("flash") { _, _ -> throw ApiException(429, "WhisperAsh", "limit", "meeting_limit") },
+            engine("flash") { _, _ -> throw ApiException(429, "VoiceNote", "limit", "meeting_limit") },
             engine("groq", paced = true) { _, _ -> fail("not reached"); "" },
         ))
         try { writer.write("[00:00] Speaker 1: hi"); fail("should stop") } catch (_: MeetingStopped) {}

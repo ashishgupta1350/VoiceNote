@@ -35,7 +35,7 @@ class MeetingTest {
         MeetingPart(i, total, File("part-$i.m4a"), "audio/mp4", i * 900_000L, 900_000L, speech)
 
     private val upper = text("gemini") { _, user -> user.uppercase() }
-    private fun account(status: Int, code: String) = ApiException(status, "WhisperAsh", "account says $code", code)
+    private fun account(status: Int, code: String) = ApiException(status, "VoiceNote", "account says $code", code)
 
     // ---------- chain order and fallbacks ----------
     @Test fun geminiFirstAndNoRomanize() {
@@ -171,7 +171,7 @@ class MeetingTest {
     }
 
     @Test fun busyGeminiIsRetriedOnceAfterFiveSeconds() {
-        for (busy in listOf(ApiException(503, "Gemini", "overloaded", "503"), ApiException(429, "WhisperAsh", "busy", "upstream_busy"))) {
+        for (busy in listOf(ApiException(503, "Gemini", "overloaded", "503"), ApiException(429, "VoiceNote", "busy", "upstream_busy"))) {
             val waits = ArrayList<Long>()
             var n = 0
             val out = MeetingChain.retryIfBusy({ waits += it }) { if (n++ == 0) throw busy else "ok" }
@@ -316,7 +316,7 @@ class MeetingTest {
 
     @Test fun summaryFallsBackToGroqAndReturnsNullWhenAllFail() {
         val chain = MeetingChain(emptyList(), listOf(
-            text("gemini") { _, _ -> throw ApiException(503, "WhisperAsh", "no key", "no_key_configured") },
+            text("gemini") { _, _ -> throw ApiException(503, "VoiceNote", "no key", "no_key_configured") },
             text("groq") { sys, _ -> assertTrue(sys.contains("Reply in exactly this format:")); "Title: Weekly sync\nSummary:\nOk." },
         ))
         assertEquals("Weekly sync", chain.summarize("[00:00] Speaker 1: hi")!!.title)

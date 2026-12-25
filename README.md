@@ -1,53 +1,53 @@
-# WhisperAsh
+# VoiceNote
 
-WhisperAsh is a Windows voice dictation app with support for Hindi, English, and Hinglish, plus searchable notes and meeting transcripts.
+VoiceNote (formerly WhisperAsh) is a Windows voice dictation app with support for Hindi, English, and Hinglish, plus searchable notes and meeting transcripts.
 
 ## Install (Windows 10/11, 64-bit)
 
-**Download:** [WhisperAsh-Setup.exe](https://github.com/ashishgupta1350/WhisperAsh/releases/latest/download/WhisperAsh-Setup.exe)
-(about 169 MB; all versions on the [Releases page](https://github.com/ashishgupta1350/WhisperAsh/releases)).
+**Download:** [VoiceNote-Setup.exe](https://github.com/ashishgupta1350/VoiceNote/releases/latest/download/VoiceNote-Setup.exe)
+(about 169 MB; all versions on the [Releases page](https://github.com/ashishgupta1350/VoiceNote/releases)).
 
-1. **Turn off Smart App Control** (WhisperAsh is not code-signed, so Windows blocks it otherwise):
+1. **Turn off Smart App Control** (VoiceNote is not code-signed, so Windows blocks it otherwise):
    Windows Security → App & browser control → Smart App Control → **Off**.
-2. Run `WhisperAsh-Setup.exe`. If Windows shows "Windows protected your PC", click **More info → Run anyway**.
-   Click through the installer. WhisperAsh appears in the Start menu and on the Desktop and starts in the tray.
-3. **Sign in (no API key needed):** during setup choose **Use your WhisperAsh account**, or later open
+2. Run `VoiceNote-Setup.exe`. If Windows shows "Windows protected your PC", click **More info → Run anyway**.
+   Click through the installer. VoiceNote appears in the Start menu and on the Desktop and starts in the tray.
+3. **Sign in (no API key needed):** during setup choose **Use your VoiceNote account**, or later open
    **Settings → Profile**, enter your email and a password and click **Create account** (or **Sign in**).
-   Dictation then runs on the WhisperAsh server with a free daily word allowance (2,000 words a day by
+   Dictation then runs on the VoiceNote server with a free daily word allowance (2,000 words a day by
    default), and your history, dictionary and settings sync with your other PCs and the Android app.
-   Forgot your password? Click **Forgot password?**: the WhisperAsh admin sends you a temporary one.
+   Forgot your password? Click **Forgot password?**: the VoiceNote admin sends you a temporary one.
 4. **Dictate:** click in any text box, **tap Right Ctrl**, speak, and tap Right Ctrl again (or hold Right Ctrl
    while speaking, then release). The cleaned text is pasted at the cursor.
 5. **Precision shortcuts on Windows:** **Right Alt+M** re-transcribes retained dictation audio
    and shows a gently pulsing blue ring. **Right Alt+,** starts a new recording and shows a green ring
    during processing after the second press. Both use Gemini 4 Live with your configured
-   Gemini key, or Gemini 3.6 Flash through the WhisperAsh account. GPT-OSS 120B cleans up
-   the result when available. WhisperAsh copies the result and pastes it when auto-paste is
+   Gemini key, or Gemini 3.6 Flash through the VoiceNote account. GPT-OSS 120B cleans up
+   the result when available. VoiceNote copies the result and pastes it when auto-paste is
    enabled and the original window stays in front.
 6. **Optional, your own keys (no word limit):** **Settings → Profile → Speech engine → My own keys**, then a
    free Groq key from <https://console.groq.com> (API Keys, starts with `gsk_`) in **Settings → Speech to
    Text → API Key**, and optionally a free Gemini key from <https://aistudio.google.com/apikey> in
    **Settings → Profile → Backup engine (Gemini)**.
 
-### For AI agents installing WhisperAsh
+### For AI agents installing VoiceNote
 
 Unattended install for the current Windows user (no admin rights needed). Run in Windows PowerShell:
 
 ```powershell
-$setup = Join-Path $env:TEMP 'WhisperAsh-Setup.exe'
-Invoke-WebRequest -Uri 'https://github.com/ashishgupta1350/WhisperAsh/releases/latest/download/WhisperAsh-Setup.exe' -OutFile $setup
+$setup = Join-Path $env:TEMP 'VoiceNote-Setup.exe'
+Invoke-WebRequest -Uri 'https://github.com/ashishgupta1350/VoiceNote/releases/latest/download/VoiceNote-Setup.exe' -OutFile $setup
 Start-Process -FilePath $setup -ArgumentList '/S' -Wait
-Start-Process -FilePath (Join-Path $env:LOCALAPPDATA 'Programs\WhisperAsh\WhisperAsh.exe')
+Start-Process -FilePath (Join-Path $env:LOCALAPPDATA 'Programs\VoiceNote\VoiceNote.exe')
 ```
 
-* **Installs to:** `%LOCALAPPDATA%\Programs\WhisperAsh\WhisperAsh.exe`, with shortcuts in the Start menu
+* **Installs to:** `%LOCALAPPDATA%\Programs\VoiceNote\VoiceNote.exe` (an upgrade from WhisperAsh keeps its old folder, `Programs\WhisperAsh`), with shortcuts in the Start menu
   and on the Desktop.
 * **User data:** `%APPDATA%\WhisperAsh` (settings, history, encrypted keys, logs).
-* **Uninstall:** Windows Settings → Apps → Installed apps → WhisperAsh → Uninstall.
+* **Uninstall:** Windows Settings → Apps → Installed apps → VoiceNote → Uninstall.
 * **What the agent can't do:** turning off Smart App Control (a Windows security setting) and signing in
   (or pasting a Groq key) must be done by the user. Never put a password or key in a command line or a file.
 * **Verify the download:** Compare `(Get-FileHash $setup -Algorithm SHA256).Hash` with the
-  SHA-256 listed in the [latest Windows release](https://github.com/ashishgupta1350/WhisperAsh/releases/latest).
+  SHA-256 listed in the [latest Windows release](https://github.com/ashishgupta1350/VoiceNote/releases/latest).
 * **Build from source instead:** see "Run it on this PC" and "Install on a second PC" below.
 
 ## Screenshots
@@ -65,7 +65,7 @@ These screenshots use sample dictations, notes, meetings, and usage statistics f
 ---
 
 Personal voice dictation for Windows, in the style of Typeless. Press a hotkey in any app and speak
-English, Hindi or Hinglish. WhisperAsh transcribes the speech with Groq Whisper and cleans it up
+English, Hindi or Hinglish. VoiceNote transcribes the speech with Groq Whisper and cleans it up
 with a Groq LLM, which removes "um / uh", fixes punctuation and grammar, and handles self-corrections
 such as "no wait, I mean…". The result is then pasted where your cursor is.
 
@@ -88,16 +88,16 @@ Worker. You log in with an email and password. Everything works offline and sync
   seconds/hour and 28,800 audio seconds/day (about 8 hours a day). Every request is billed as at
   least 10 seconds, and uploads are capped at 25 MB. Source: <https://console.groq.com/docs/rate-limits>,
   checked 2026-11-15. The page says its table shows the base limits, so check your own limits at
-  <https://console.groq.com/settings/limits>. WhisperAsh shows a usage counter under
+  <https://console.groq.com/settings/limits>. VoiceNote shows a usage counter under
   **Settings → Profile**.
 * **Cleanup model.** Groq shut down the Llama 3.x chat models on 2026-08-16
-  (<https://console.groq.com/docs/deprecations>). WhisperAsh therefore uses `openai/gpt-oss-20b`
+  (<https://console.groq.com/docs/deprecations>). VoiceNote therefore uses `openai/gpt-oss-20b`
   with low reasoning effort: it is fast, its free tier allows 1,000 requests and 200K tokens a day,
   and you can switch to `openai/gpt-oss-120b` in Settings → Language Model.
 
 ## What it does (matched to Typeless)
 
-| Typeless feature | WhisperAsh |
+| Typeless feature | VoiceNote |
 |---|---|
 | Global dictation hotkey in any app | **Right Ctrl**: tap to start, tap again to stop. Settings → Hotkeys switches to hold-to-talk or another key. |
 | Filler removal, grammar, self-corrections, lists | LLM cleanup (Settings → Language Model; can be turned off). |
@@ -126,16 +126,16 @@ cd C:\Users\onegr\Documents\practice-app-making\voice-dictation\app
 npm.cmd run whisperash
 ```
 
-Windows **Smart App Control must be off**. WhisperAsh isn't code-signed, so Smart App Control
+Windows **Smart App Control must be off**. VoiceNote isn't code-signed, so Smart App Control
 blocks it: Windows Security → App & browser control → Smart App Control → Off. If Windows
-Firewall asks whether Electron may use public and private networks, click **Cancel**: WhisperAsh
+Firewall asks whether Electron may use public and private networks, click **Cancel**: VoiceNote
 only makes outgoing connections.
 
 ## 2. Groq account and API key (free, about 2 minutes)
 
 1. Open <https://console.groq.com> and sign in with Google or email. No card is needed.
-2. Open **API Keys** → **Create API Key**, name it `WhisperAsh`, and copy the key (it starts with `gsk_`).
-3. In WhisperAsh, open **Settings → Speech to Text**. Groq is already selected. Paste the key into
+2. Open **API Keys** → **Create API Key**, name it `VoiceNote`, and copy the key (it starts with `gsk_`).
+3. In VoiceNote, open **Settings → Speech to Text**. Groq is already selected. Paste the key into
    the Groq API key box.
 4. Do the same under **Settings → Language Model** if it asks again (the same key works for both).
 
@@ -196,7 +196,7 @@ You do this once. Your PCs then all log in to the same Worker.
    ```
 
    It prints your Worker URL, for example `https://whisperash-sync.<your-subdomain>.workers.dev`.
-8. In WhisperAsh, open **Settings → Profile**. The sync server URL is pre-filled with the default
+8. In VoiceNote, open **Settings → Profile**. The sync server URL is pre-filled with the default
    (`DEFAULT_SERVER_URL` in `app/src/helpers/whisperashSync.js`; change it there, or in the box,
    if you deploy your own Worker). Enter your email, a password (8+ characters) and the sign-up code,
    then click **Create account**.
@@ -210,7 +210,7 @@ you wouldn't keep there. After 8 wrong passwords, logins for that email are lock
 ### Accounts: dictate with just an email and password
 
 The Worker can also serve dictation for signed-in users, using **your** Groq and Gemini keys, so the
-people you share WhisperAsh with only sign in. Each account gets a word allowance (default 2,000
+people you share VoiceNote with only sign in. Each account gets a word allowance (default 2,000
 words a day, resetting at midnight India time); you manage it at `https://<your-worker>/admin`.
 
 1. Secrets (each command asks for the value; nothing is written to the repo):
@@ -241,9 +241,9 @@ words a day, resetting at midnight India time); you manage it at `https://<your-
    pause a user, reset a password, and set keys: your default Groq/Gemini keys, or keys just for one
    user (that user then has no word limit).
 
-In the apps, **Settings → Speech engine** chooses between *WhisperAsh account* (default: the server
+In the apps, **Settings → Speech engine** chooses between *VoiceNote account* (default: the server
 and its keys) and *My own API keys* (the app calls Groq/Gemini directly with keys stored on the
-device; no WhisperAsh limit). Installs that already had their own Groq key keep using it.
+device; no VoiceNote limit). Installs that already had their own Groq key keep using it.
 
 Groq's free tier is per Groq organization, so everyone on your keys shares about 2,000 speech
 requests and about 160 cleanups per model a day. For more than a few active users, move the Groq
@@ -306,7 +306,7 @@ $env:SIGNUP_CODE = 'local-test-code'; node test/api.test.mjs
    npm.cmd run whisperash
    ```
 
-4. In WhisperAsh: paste your Groq key (Settings → Speech to Text), then open Settings → Profile,
+4. In VoiceNote: paste your Groq key (Settings → Speech to Text), then open Settings → Profile,
    check the sync server URL (pre-filled), enter your email and password, and click **Log in**. History, dictionary and
    settings download within a few seconds.
 
@@ -315,7 +315,7 @@ depend on the device (microphone and hotkey) also stay per PC.
 
 ## Speed
 
-Typeless-like speed matters most. What WhisperAsh does to keep it fast:
+Typeless-like speed matters most. What VoiceNote does to keep it fast:
 
 * Records Opus/WebM, which is small (about 10 KB per second of speech), so uploads are tiny.
 * Opens the connection to Groq as soon as you press the hotkey, so key release doesn't wait on DNS
@@ -338,7 +338,7 @@ wired in; ask if you want it.
 
 ## Troubleshooting
 
-* **Nothing happens on the hotkey:** check that the WhisperAsh tray icon is running. If another app
+* **Nothing happens on the hotkey:** check that the VoiceNote tray icon is running. If another app
   already uses Right Ctrl, pick another key in Settings → Hotkeys.
 * **Text appears in the wrong place:** keep the cursor in the target box until the text appears
   (usually about 1 second).

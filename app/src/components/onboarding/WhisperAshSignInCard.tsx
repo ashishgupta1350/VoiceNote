@@ -65,15 +65,15 @@ export default function WhisperAshSignInCard({ onContinue }: { onContinue: () =>
   return (
     <div className="rounded-lg border border-[var(--onboarding-control-border)] p-3 space-y-2">
       <div className="text-xs font-semibold text-[var(--onboarding-text-primary)]">
-        No API key? Use your WhisperAsh account
+        No API key? Use your VoiceNote account
       </div>
       {state?.signedIn ? (
         <>
           <div className="text-xs text-[var(--onboarding-text-primary)]">
-            Signed in as {state.email}. Dictation will use your WhisperAsh account (free words every day).
+            Signed in as {state.email}. Dictation will use your VoiceNote account (free words every day).
           </div>
           <button type="button" className={button} disabled={busy} onClick={continueWithAccount}>
-            Continue with WhisperAsh account
+            Continue with VoiceNote account
           </button>
         </>
       ) : (

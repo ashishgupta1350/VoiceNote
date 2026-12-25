@@ -6,6 +6,8 @@ const {
   getLoginItemArgs,
   resolveAutoStartState,
   needsHiddenFlagMigration,
+  PRE_RENAME_EXECUTABLE,
+  needsExecutablePathMigration,
   wasLaunchedHidden,
   getRelaunchOptions,
   getRelaunchWaiter,
@@ -203,5 +205,88 @@ test("the AppImage waiter outlives this process, then execs the file with its ar
         "--no-sandbox",
       ],
     }
+  );
+});
+
+// The app was renamed (WhisperAsh.exe -> VoiceNote.exe). Electron lists only entries for the path it is asked
+// about, so the old exe's entry shows up in a second read made with the old path.
+const NEW_EXE = "C:\\Users\\u\\AppData\\Local\\Programs\\WhisperAsh\\VoiceNote.exe";
+const OLD_EXE = "C:\\Users\\u\\AppData\\Local\\Programs\\WhisperAsh\\WhisperAsh.exe";
+const NOT_LAUNCHING = { executableWillLaunchAtLogin: false, openAtLogin: false, launchItems: [] };
+const oldEntry = (enabled) => ({
+  executableWillLaunchAtLogin: enabled,
+  launchItems: [{ name: "com.whisperash.app", path: OLD_EXE, args: [], scope: "user", enabled }],
+});
+
+test("the old exe is WhisperAsh.exe", () => {
+  assert.equal(PRE_RENAME_EXECUTABLE, "WhisperAsh.exe");
+});
+
+test("an enabled entry for the old executable is re-pointed after the rename", () => {
+  assert.equal(
+    needsExecutablePathMigration({
+      platform: "win32",
+      loginItemSettings: NOT_LAUNCHING,
+      previousLoginItemSettings: oldEntry(true),
+      execPath: NEW_EXE,
+    }),
+    true
+  );
+});
+
+test("an old entry the user turned off in Task Manager stays off", () => {
+  assert.equal(
+    needsExecutablePathMigration({
+      platform: "win32",
+      loginItemSettings: NOT_LAUNCHING,
+      previousLoginItemSettings: oldEntry(false),
+      execPath: NEW_EXE,
+    }),
+    false
+  );
+});
+
+test("no rewrite when this executable already launches, or no old entry exists", () => {
+  const current = {
+    executableWillLaunchAtLogin: true,
+    launchItems: [{ path: NEW_EXE, enabled: true }],
+  };
+  assert.equal(
+    needsExecutablePathMigration({
+      platform: "win32",
+      loginItemSettings: current,
+      previousLoginItemSettings: oldEntry(true),
+      execPath: NEW_EXE,
+    }),
+    false
+  );
+  assert.equal(
+    needsExecutablePathMigration({
+      platform: "win32",
+      loginItemSettings: NOT_LAUNCHING,
+      previousLoginItemSettings: NOT_LAUNCHING,
+      execPath: NEW_EXE,
+    }),
+    false
+  );
+  assert.equal(
+    needsExecutablePathMigration({
+      platform: "win32",
+      loginItemSettings: NOT_LAUNCHING,
+      execPath: NEW_EXE,
+    }),
+    false
+  );
+});
+
+test("the path migration is Windows-only", () => {
+  assert.equal(
+    needsExecutablePathMigration({
+      platform: "darwin",
+      loginItemSettings: NOT_LAUNCHING,
+      previousLoginItemSettings: oldEntry(true),
+      execPath: NEW_EXE,
+    }),
+    false
   );
 });

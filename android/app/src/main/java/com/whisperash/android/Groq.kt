@@ -112,10 +112,10 @@ class GroqClient(private val http: OkHttpClient, private val target: () -> ApiTa
         return CleanupResult(msg.optString("content", ""), model, tokens)
     }
 
-    private fun notSetUp() = ApiException(401, "Groq", "Sign in to WhisperAsh (Account tab) or add your own Groq key", "not_set_up")
+    private fun notSetUp() = ApiException(401, "Groq", "Sign in to VoiceNote (Account tab) or add your own Groq key", "not_set_up")
 
     private fun call(client: OkHttpClient, req: Request, t: ApiTarget, timeoutMs: Long? = null): JSONObject {
-        val provider = if (t.viaAccount) "WhisperAsh" else "Groq"
+        val provider = if (t.viaAccount) "VoiceNote" else "Groq"
         val res: Response = try {
             client.newCall(req).apply { timeoutMs?.let { timeout().timeout(it, java.util.concurrent.TimeUnit.MILLISECONDS) } }.execute()
         } catch (e: IOException) {
@@ -202,7 +202,7 @@ class GeminiClient(private val http: OkHttpClient, private val target: () -> Api
         }
         res.use {
             val text = it.body.string()
-            if (!it.isSuccessful) throw GroqClient.errorFrom(if (t.viaAccount) "WhisperAsh" else "Gemini", it.code, text, t.viaAccount)
+            if (!it.isSuccessful) throw GroqClient.errorFrom(if (t.viaAccount) "VoiceNote" else "Gemini", it.code, text, t.viaAccount)
             val json = JSONObject(text)
             val status = json.optString("status", "completed")
             if (status != "completed") throw ApiException(500, "Gemini", "Gemini transcription $status")
@@ -243,7 +243,7 @@ class GeminiClient(private val http: OkHttpClient, private val target: () -> Api
         }
         res.use {
             val text = it.body.string()
-            if (!it.isSuccessful) throw GroqClient.errorFrom(if (t.viaAccount) "WhisperAsh" else "Gemini", it.code, text, t.viaAccount)
+            if (!it.isSuccessful) throw GroqClient.errorFrom(if (t.viaAccount) "VoiceNote" else "Gemini", it.code, text, t.viaAccount)
             val json = JSONObject(text)
             val parts = json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
             val out = StringBuilder()

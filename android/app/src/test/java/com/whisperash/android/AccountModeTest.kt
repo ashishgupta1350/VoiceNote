@@ -9,15 +9,15 @@ class AccountModeTest {
     @Test fun accountRefusalsDoNotFallBackToGemini() {
         // Limit reached, paused or signed out: the backup engine would be refused the same way.
         for (code in listOf("word_limit", "chat_limit", "account_blocked", "session_expired")) {
-            val e = ApiException(429, "WhisperAsh", "limit", code)
+            val e = ApiException(429, "VoiceNote", "limit", code)
             assertTrue(code, e.final)
             assertFalse(code, e.retryable)
         }
     }
 
     @Test fun busyOrFailingServiceStillFallsBack() {
-        assertTrue(ApiException(429, "WhisperAsh", "busy", "upstream_busy").retryable)
-        assertTrue(ApiException(502, "WhisperAsh", "key refused", "upstream_key").retryable)
+        assertTrue(ApiException(429, "VoiceNote", "busy", "upstream_busy").retryable)
+        assertTrue(ApiException(502, "VoiceNote", "key refused", "upstream_key").retryable)
         assertTrue(ApiException(0, "Groq", "offline").retryable)
         assertFalse(ApiException(400, "Groq", "bad request").retryable)
     }

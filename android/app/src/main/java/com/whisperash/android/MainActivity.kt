@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -146,9 +147,13 @@ class MainActivity : ComponentActivity() {
         G.noteSize = app.settings.noteSize
         applySystemBars()
         super.onCreate(savedInstanceState)
-        if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) askMic()
-        requestedTab.intValue = intent.getIntExtra(EXTRA_TAB, -1)
-        requestedNote.value = intent.getStringExtra(EXTRA_NOTE)
+        // Only on a fresh start: when the phone is turned the same intent comes back, and acting on it again would
+        // switch tabs or start a second voice note.
+        if (savedInstanceState == null) {
+            if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) askMic()
+            requestedTab.intValue = intent.getIntExtra(EXTRA_TAB, -1)
+            requestedNote.value = intent.getStringExtra(EXTRA_NOTE)
+        }
         setContent { GlassTheme { GlassWorld { AppScreen() } } }
     }
 
@@ -236,11 +241,11 @@ class MainActivity : ComponentActivity() {
         val kbPicked = keyboardSelected()
         return listOf(
             SetupStep(
-                if (kbOn) "Switch to the WhisperAsh keyboard" else "Turn on the WhisperAsh keyboard", kbOn && kbPicked,
+                if (kbOn) "Switch to the VoiceNote keyboard" else "Turn on the VoiceNote keyboard", kbOn && kbPicked,
                 if (kbOn) "Switch" else "Turn on",
             ) { if (kbOn) showKeyboardPicker() else startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS)) },
             SetupStep("Allow the microphone", hasMic(), "Allow") { askMic() },
-            if (app.useAccount()) SetupStep("Sign in to WhisperAsh", app.canDictate(), "Sign in") { openSettings(SUB_ACCOUNT) }
+            if (app.useAccount()) SetupStep("Sign in to VoiceNote", app.canDictate(), "Sign in") { openSettings(SUB_ACCOUNT) }
             else SetupStep("Add your Groq key", app.canDictate(), "Add") { openSettings(null) },
         )
     }
@@ -248,14 +253,12 @@ class MainActivity : ComponentActivity() {
     // ---------- app shell ----------
     @Composable
     private fun AppScreen() {
-        var tab by remember { mutableIntStateOf(MeetingRecorderService.state.value.let {
-            when {
-                it.recordingId == null -> TAB_HOME
-                it.recordingKind.isDiary -> TAB_DIARIES
-                else -> TAB_MEETINGS
-            }
+        // Saveable: turning the phone recreates this screen and the tab stays; a fresh start opens the running recorder.
+        var tab by rememberSaveable { mutableIntStateOf(MeetingRecorderService.state.value.let {
+            StartTab.pick(it.recordingId != null, it.recordingKind.isDiary, NoteRecording.active.value != null,
+                TAB_HOME, TAB_NOTES, TAB_MEETINGS, TAB_DIARIES)
         }) }
-        var settingsSub by remember { mutableStateOf<String?>(null) }
+        var settingsSub by rememberSaveable { mutableStateOf<String?>(null) }
         var notesStart by remember { mutableStateOf<String?>(null) }
         var meetingStart by remember { mutableStateOf(false) }
         val asked = requestedTab.intValue
@@ -330,7 +333,7 @@ class MainActivity : ComponentActivity() {
                 .padding(top = 12.dp, bottom = bottomClearance()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LargeTitle("WhisperAsh")
+            LargeTitle("VoiceNote")
             Subtitle(usageLine(plan, version))
 
             if (doneCount < steps.size && !dismissed) GlassCard(fill = G.TintPeach) {
@@ -374,7 +377,7 @@ class MainActivity : ComponentActivity() {
                     IconSquare(Ic.spark, Tone.Ai, 44.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Ask WhisperAsh", style = G.SectionTitle.copy(fontSize = 17.sp))
+                        Text("Ask VoiceNote", style = G.SectionTitle.copy(fontSize = 17.sp))
                         Meta("Chat with your notes, diaries and meetings; web search when you want it")
                     }
                     Icon(Ic.chev, null, Modifier.size(18.dp), tint = G.Ink3)
@@ -415,7 +418,7 @@ class MainActivity : ComponentActivity() {
                     IconSquare(Ic.keyboard, Tone.Neutral)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Dictate anywhere with the WhisperAsh keyboard", style = G.ItemTitle.copy(fontSize = 15.sp))
+                        Text("Dictate anywhere with the VoiceNote keyboard", style = G.ItemTitle.copy(fontSize = 15.sp))
                         Meta("Tap the mic on the keyboard in any app: English, Hindi or Hinglish.")
                     }
                 }
@@ -508,7 +511,7 @@ class MainActivity : ComponentActivity() {
                 val geminiKey = remember(v) { app.secure.has(SecureStore.GEMINI_KEY) }
                 Meta(
                     when {
-                        app.useAccount() -> "Your WhisperAsh account runs on Groq. To use Gemini, choose My own keys below and add your Gemini key."
+                        app.useAccount() -> "Your VoiceNote account runs on Groq. To use Gemini, choose My own keys below and add your Gemini key."
                         s.dictationEngine == Settings.ENGINE_GROQ -> "Fast: Groq Whisper and Groq cleanup, about 1 s."
                         !geminiKey -> "Gemini: add your Gemini key below. Until then dictation uses Groq."
                         else -> "Gemini transcribes while you speak, with your words, then Gemini 3.5 Flash-Lite cleans up. Most accurate, about 1.5 s. If Gemini fails, Groq takes over."
@@ -520,17 +523,17 @@ class MainActivity : ComponentActivity() {
             SectionTitle("Speech engine")
             GlassCard {
                 val account = app.useAccount()
-                Segmented(listOf(Settings.ENGINE_ACCOUNT to "WhisperAsh account", Settings.ENGINE_OWN to "My own keys"),
+                Segmented(listOf(Settings.ENGINE_ACCOUNT to "VoiceNote account", Settings.ENGINE_OWN to "My own keys"),
                     if (account) Settings.ENGINE_ACCOUNT else Settings.ENGINE_OWN, { s.engineSource = it; r++ })
                 Spacer(Modifier.height(10.dp))
                 if (account) {
-                    Meta("Recommended. Sign in under Account: WhisperAsh's keys are used, with a daily word allowance shown on Home. Nothing to set up.")
+                    Meta("Recommended. Sign in under Account: VoiceNote's keys are used, with a daily word allowance shown on Home. Nothing to set up.")
                 } else {
-                    Meta("Your keys are stored encrypted on this phone and never leave it. No WhisperAsh word limit; the providers' own free limits apply.")
+                    Meta("Your keys are stored encrypted on this phone and never leave it. No VoiceNote word limit; the providers' own free limits apply.")
                     Spacer(Modifier.height(10.dp))
                     KeyField("Groq API key", SecureStore.GROQ_KEY, "Free key: console.groq.com → API Keys. Used for Whisper and cleanup.") { r++ }
                     KeyField("Gemini API key", SecureStore.GEMINI_KEY, "Free key: aistudio.google.com/apikey. Used by the Gemini engine and as the backup when Groq fails.") { r++ }
-                    KeyField("Deepgram key", SecureStore.DEEPGRAM_KEY, "Optional. Backs up dictation when Groq and Gemini both fail, and transcribes meetings when Gemini can't. A key saved here is used even when you dictate with the WhisperAsh account.") { r++ }
+                    KeyField("Deepgram key", SecureStore.DEEPGRAM_KEY, "Optional. Backs up dictation when Groq and Gemini both fail, and transcribes meetings when Gemini can't. A key saved here is used even when you dictate with the VoiceNote account.") { r++ }
                     val u = remember(v) { usageSummary(app.db) }
                     Meta("Groq free tier left today: about %,d words · %,d this month (this phone only).".format(u.leftToday, u.leftMonth), Modifier.padding(top = 4.dp))
                 }
@@ -604,7 +607,7 @@ class MainActivity : ComponentActivity() {
                 ToggleRow("Open on the letter keys", s.typingMode, divider = false) { s.typingMode = it; r++ }
             }
             Meta("Mic key: tap to start and tap to finish, or hold while you talk and let go. ABC switches to letter keys; 🎤 there goes back to the mic. 🌐 switches keyboards; hold it to pick one.")
-            Meta("WhisperAsh ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 6.dp))
+            Meta("VoiceNote ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 6.dp))
         }
     }
 
@@ -677,7 +680,7 @@ class MainActivity : ComponentActivity() {
                 Subtitle(counted(app.db.historyCount(), "dictation") + (timings.firstOrNull()?.let { " · last one took %.1f s".format(it.optLong("stop_to_insert_ms") / 1000.0) } ?: ""))
             }
             item { SearchBox(query, { query = it }, "Search dictations") }
-            if (items.isEmpty()) item { NoteBox(if (query.isBlank()) "Dictations you make with the WhisperAsh keyboard appear here." else "Nothing matches “$query”.", Tone.Neutral) }
+            if (items.isEmpty()) item { NoteBox(if (query.isBlank()) "Dictations you make with the VoiceNote keyboard appear here." else "Nothing matches “$query”.", Tone.Neutral) }
             items(items, key = { it.id }) { h ->
                 var expanded by remember { mutableStateOf(false) }
                 val hasAudio = remember(h.audioPath) { Retranscribe.canRun(h.audioPath) }
@@ -741,7 +744,7 @@ class MainActivity : ComponentActivity() {
             item { BackBar("Settings", onBack) }
             item {
                 LargeTitle("Words")
-                Subtitle("Names and terms WhisperAsh should spell your way. Synced with your PC.")
+                Subtitle("Names and terms VoiceNote should spell your way. Synced with your PC.")
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -811,7 +814,7 @@ class MainActivity : ComponentActivity() {
                         Btn("Log out", { run { app.sync.logout() } }, kind = BtnKind.Glass, icon = Ic.logout)
                     }
                 }
-                Meta("History, words, notes, meetings, diaries and settings sync with WhisperAsh on your other devices. Your own API keys never leave this phone.")
+                Meta("History, words, notes, meetings, diaries and settings sync with VoiceNote on your other devices. Your own API keys never leave this phone.")
                 var current by remember { mutableStateOf("") }
                 var newPassword by remember { mutableStateOf("") }
                 SectionTitle("Change password")
@@ -829,7 +832,7 @@ class MainActivity : ComponentActivity() {
             } else if (forgotMode) {
                 GlassCard {
                     Text("Forgot password", style = G.SectionTitle)
-                    Meta("Send a reset request. The WhisperAsh admin resets your password and sends you a temporary one; sign in with it, then change it here.", Modifier.padding(vertical = 8.dp))
+                    Meta("Send a reset request. The VoiceNote admin resets your password and sends you a temporary one; sign in with it, then change it here.", Modifier.padding(vertical = 8.dp))
                     GlassField(email, { email = it }, label = "Email", keyboardType = KeyboardType.Email)
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Btn(if (busy) "Please wait…" else "Send reset request", {
@@ -842,8 +845,8 @@ class MainActivity : ComponentActivity() {
                 }
             } else {
                 GlassCard {
-                    Text(if (registerMode) "Create an account" else "Sign in to WhisperAsh", style = G.SectionTitle)
-                    Meta(if (registerMode) "Free words every day, no API keys needed." else "Use the email and password of your WhisperAsh account.", Modifier.padding(top = 4.dp, bottom = 10.dp))
+                    Text(if (registerMode) "Create an account" else "Sign in to VoiceNote", style = G.SectionTitle)
+                    Meta(if (registerMode) "Free words every day, no API keys needed." else "Use the email and password of your VoiceNote account.", Modifier.padding(top = 4.dp, bottom = 10.dp))
                     GlassField(email, { email = it }, label = "Email", keyboardType = KeyboardType.Email)
                     Spacer(Modifier.height(10.dp))
                     GlassField(password, { password = it }, label = "Password", password = true)
@@ -866,8 +869,8 @@ class MainActivity : ComponentActivity() {
                 }
                 Btn(if (showAdvanced) "Hide advanced" else "Advanced (own server)", { showAdvanced = !showAdvanced }, kind = BtnKind.Plain, icon = Ic.server)
                 if (showAdvanced) GlassCard {
-                    GlassField(server, { server = it }, label = "WhisperAsh server URL")
-                    Meta("Only change this if you run your own WhisperAsh server (it is open source).", Modifier.padding(top = 6.dp))
+                    GlassField(server, { server = it }, label = "VoiceNote server URL")
+                    Meta("Only change this if you run your own VoiceNote server (it is open source).", Modifier.padding(top = 6.dp))
                 }
             }
             if (message.isNotEmpty()) NoteBox(message, Tone.Bad)
@@ -890,7 +893,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun copy(text: String) {
-        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("WhisperAsh", text))
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("VoiceNote", text))
         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
     }
 

@@ -2,12 +2,15 @@
 // macOS and Windows; on Linux it does nothing, so an XDG autostart entry stands in
 // (linuxAutostart.js). Decisions live in autoStartPolicy.js.
 
+const path = require("path");
 const { app } = require("electron");
 const linuxAutostart = require("./linuxAutostart");
 const {
   getLoginItemArgs,
   resolveAutoStartState,
   needsHiddenFlagMigration,
+  PRE_RENAME_EXECUTABLE,
+  needsExecutablePathMigration,
   wasLaunchedHidden,
 } = require("./autoStartPolicy");
 
@@ -15,6 +18,15 @@ const isLinux = () => process.platform === "linux";
 
 function readLoginItemSettings() {
   return app.getLoginItemSettings({ args: getLoginItemArgs(process.platform) });
+}
+
+// The entry an older build wrote for the pre-rename exe in the same folder (Windows only).
+function readPreRenameLoginItemSettings() {
+  if (process.platform !== "win32") return null;
+  return app.getLoginItemSettings({
+    path: path.join(path.dirname(process.execPath), PRE_RENAME_EXECUTABLE),
+    args: getLoginItemArgs(process.platform),
+  });
 }
 
 function writeLoginItem(enabled) {
@@ -57,7 +69,18 @@ function syncAutoStartEntry() {
   if (isLinux()) return linuxAutostart.syncAutostartEntry();
 
   const loginItemSettings = readLoginItemSettings();
-  if (!needsHiddenFlagMigration({ platform: process.platform, loginItemSettings })) return false;
+  const platform = process.platform;
+  if (
+    !needsHiddenFlagMigration({ platform, loginItemSettings }) &&
+    !needsExecutablePathMigration({
+      platform,
+      loginItemSettings,
+      previousLoginItemSettings: readPreRenameLoginItemSettings(),
+      execPath: process.execPath,
+    })
+  ) {
+    return false;
+  }
 
   writeLoginItem(true);
   return true;

@@ -139,18 +139,18 @@ private class MusicPause {
 /** Mic capture on its own thread; level() feeds the keyboard's ring. [onPcm] gets every chunk as it is recorded. */
 class MicRecorder(
     private val cacheDir: File, private val maxMs: Long = MAX_MS, private val onPcm: ((ByteArray, Int) -> Unit)? = null,
-) {
+) : VoiceSource {
     @Volatile private var running = false
-    @Volatile var level = 0.0
+    @Volatile override var level = 0.0
         private set
     private var thread: Thread? = null
     private var result: Recording? = null
     private var error: Exception? = null
-    @Volatile var startedAt = 0L
+    @Volatile override var startedAt = 0L
         private set
 
     @SuppressLint("MissingPermission")
-    fun start() {
+    override fun start() {
         val rate = 16_000
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
@@ -207,10 +207,10 @@ class MicRecorder(
         }, "whisperash-mic").apply { priority = Thread.MAX_PRIORITY; start() }
     }
 
-    val isRunning get() = running
+    override val isRunning get() = running
 
     /** Stops and waits for the encoder flush. */
-    fun stop(): Recording {
+    override fun stop(): Recording {
         running = false
         thread?.join(3_000)
         thread = null
@@ -218,7 +218,7 @@ class MicRecorder(
         return result ?: throw IllegalStateException("Recording did not finish")
     }
 
-    fun cancel() {
+    override fun cancel() {
         running = false
         thread?.join(3_000)
         thread = null

@@ -84,7 +84,8 @@ const APP_CHANNEL = resolveAppChannel();
 process.env.OPENWHISPR_CHANNEL = APP_CHANNEL;
 
 function configureChannelUserDataPath() {
-  // WhisperAsh keeps its data apart from any OpenWhispr install.
+  // Keeps its data apart from any OpenWhispr install. The folder stays "WhisperAsh" after the rename to
+  // VoiceNote, so existing notes, keys and settings are kept.
   const dirName = APP_CHANNEL === "production" ? "WhisperAsh" : `WhisperAsh-${APP_CHANNEL}`;
   app.setPath("userData", path.join(app.getPath("appData"), dirName));
 }
@@ -267,8 +268,8 @@ if (!gotSingleInstanceLock) {
 const isLiveWindow = (window) => window && !window.isDestroyed();
 
 // Ensure macOS menus use the proper casing for the app name
-if (app.getName() !== "WhisperAsh") {
-  app.setName("WhisperAsh");
+if (app.getName() !== "VoiceNote") {
+  app.setName("VoiceNote");
 }
 
 // Add global error handling for uncaught exceptions
@@ -856,7 +857,7 @@ function setupWhisperAshSync() {
     setupWhisperAshAssistant();
     whisperashSync.init();
   } catch (err) {
-    debugLogger.error("WhisperAsh sync failed to start", { error: err.message });
+    debugLogger.error("VoiceNote sync failed to start", { error: err.message });
   }
 }
 
@@ -975,7 +976,7 @@ function setupWhisperAshMeetings() {
   );
   ipcMain.handle("whisperash-transcribe-precise", async (event, payload) => {
     if (event.sender !== windowManager?.mainWindow?.webContents) {
-      return { ok: false, error: "Precise dictation is available from the WhisperAsh dot." };
+      return { ok: false, error: "Precise dictation is available from the VoiceNote dot." };
     }
     return guard(async ({ audio, mimeType, occurredAt }) => {
       if (!(audio instanceof ArrayBuffer) || audio.byteLength === 0) {
@@ -985,7 +986,7 @@ function setupWhisperAshMeetings() {
         throw new Error("The recording is too large for precise dictation. Try a shorter recording.");
       }
       if (databaseManager.accountChangedSince(occurredAt)) {
-        throw new Error("The WhisperAsh account changed during this dictation.");
+        throw new Error("The VoiceNote account changed during this dictation.");
       }
       const format = typeof mimeType === "string" ? mimeType.split(";")[0] : null;
       const result = await transcribePrecisely(
@@ -993,7 +994,7 @@ function setupWhisperAshMeetings() {
         ["audio/webm", "audio/wav", "audio/ogg", "audio/mp4"].includes(format) ? format : "audio/webm"
       );
       if (databaseManager.accountChangedSince(occurredAt)) {
-        throw new Error("The WhisperAsh account changed during this dictation.");
+        throw new Error("The VoiceNote account changed during this dictation.");
       }
       return result;
     })(event, payload);

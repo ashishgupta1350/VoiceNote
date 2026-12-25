@@ -79,7 +79,7 @@ class DictationEngine(private val app: WhisperAshApp) {
                 // A refused own Groq key (401) or a busy/failing service falls back to Gemini, then Deepgram; the account's
                 // own answers (limit reached, paused, signed out) are shown as they are.
                 val ownKeyRefused = e.provider == "Groq" && (e.status == 401 || e.status == 403) && e.code != "not_set_up"
-                if ((e.provider == "Groq" || e.provider == "WhisperAsh") && !e.final && s.geminiBackup &&
+                if ((e.provider == "Groq" || e.provider == "VoiceNote") && !e.final && s.geminiBackup &&
                     app.gemini.available() && (e.retryable || ownKeyRefused)) {
                     Log.w(TAG, "Groq STT failed (${e.status}), using Gemini backup")
                     note = "Groq failed (${e.status}); Gemini backup used"

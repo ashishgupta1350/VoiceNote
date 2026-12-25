@@ -1094,7 +1094,7 @@ test("a mic detection queued before its note opened doesn't prompt either", asyn
 // WhisperAsh has no OpenWhispr cloud API, so Start on a meeting prompt and a calendar join go to
 // the WhisperAsh "Record meeting" recorder instead of an OpenWhispr note recording, which failed
 // with "OpenWhispr API URL not configured".
-test("WhisperAsh: prompt Start and calendar join go to Record meeting, not an OpenWhispr note", async () => {
+test("VoiceNote: prompt Start and calendar join go to Record meeting, not an OpenWhispr note", async () => {
   const { engine, windowManager, meetingNavigations } = createEngine();
   const requests = [];
   let dismissed = 0;

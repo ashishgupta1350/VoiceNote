@@ -4,7 +4,7 @@
       "sectionTitle": "Language",
       "sectionDescription": "Set interface and transcription languages independently",
       "uiLabel": "Interface language",
-      "uiDescription": "Choose the language used throughout WhisperAsh's interface",
+      "uiDescription": "Choose the language used throughout VoiceNote's interface",
       "transcriptionLabel": "Transcription language",
       "transcriptionDescription": "Choose the language you speak for more accurate transcription",
       "chineseScriptLabel": "Chinese script (dictation)",
@@ -64,12 +64,12 @@
     },
     "openControlPanel": "Open Control Panel",
     "hideControlPanel": "Hide Control Panel",
-    "quit": "Quit WhisperAsh",
-    "tooltip": "WhisperAsh - Voice Dictation"
+    "quit": "Quit VoiceNote",
+    "tooltip": "VoiceNote - Voice Dictation"
   },
   "menu": {
-    "appLabel": "WhisperAsh",
-    "quit": "Quit WhisperAsh",
+    "appLabel": "VoiceNote",
+    "quit": "Quit VoiceNote",
     "speech": "Speech",
     "settings": "Settings...",
     "help": "Help",
@@ -87,8 +87,8 @@
       "message": "Failed to open the link in your browser:\n{{url}}\n\nError: {{error}}"
     },
     "loadFailure": {
-      "title": "WhisperAsh failed to load",
-      "message": "WhisperAsh could not load its UI.",
+      "title": "VoiceNote failed to load",
+      "message": "VoiceNote could not load its UI.",
       "detail": {
         "window": "Window: {{windowName}}",
         "error": "Error {{errorCode}}: {{errorDescription}}",
@@ -99,17 +99,17 @@
   },
   "startup": {
     "error": {
-      "title": "WhisperAsh Startup Error",
+      "title": "VoiceNote Startup Error",
       "message": "Failed to start the application:\n\n{{error}}\n\nPlease report this issue."
     },
     "globeHotkey": {
       "title": "Globe Hotkey Unavailable",
-      "message": "WhisperAsh could not activate the Globe key hotkey.",
+      "message": "VoiceNote could not activate the Globe key hotkey.",
       "details": {
         "unknown": "Unknown error occurred while starting the Globe listener.",
         "fallback": "The Globe key shortcut will remain disabled; existing keyboard shortcuts continue to work.",
         "devHint": "Run `npm run compile:globe` and rebuild the app to regenerate the listener binary.",
-        "reinstallHint": "Try reinstalling WhisperAsh or contact support if the issue persists."
+        "reinstallHint": "Try reinstalling VoiceNote or contact support if the issue persists."
       }
     }
   },
@@ -164,7 +164,7 @@
     "close": "Close"
   },
   "windows": {
-    "pttUnavailable": "WhisperAsh's key listener isn't available."
+    "pttUnavailable": "VoiceNote's key listener isn't available."
   },
   "common": {
     "continue": "Continue",
@@ -221,7 +221,7 @@
   "onboarding": {
     "rehaul": {
       "permissions": {
-        "title": "Set up WhisperAsh in 3 minutes",
+        "title": "Set up VoiceNote in 3 minutes",
         "microphoneDescription": "Listens only while you record.",
         "accessibilityDescription": "Pastes text into any app.",
         "systemAudioTitle": "System Audio",
@@ -234,7 +234,7 @@
         "title": "Which languages do you speak?",
         "titleLineOne": "Which languages",
         "titleLineTwo": "do you speak?",
-        "description": "Select all that apply. This helps WhisperAsh recognize language switches more accurately."
+        "description": "Select all that apply. This helps VoiceNote recognize language switches more accurately."
       },
       "dictationHotkey": {
         "title": "Choose your dictation shortcut",
@@ -244,10 +244,10 @@
         "activation": "Tap or hold?"
       },
       "assistantHotkey": {
-        "title": "Set up WhisperAsh Assistant",
+        "title": "Set up VoiceNote Assistant",
         "titleLineOne": "Set up",
-        "titleLineTwo": "WhisperAsh Assistant",
-        "description": "Speak a request. WhisperAsh Assistant writes the result for you."
+        "titleLineTwo": "VoiceNote Assistant",
+        "description": "Speak a request. VoiceNote Assistant writes the result for you."
       },
       "hotkey": {
         "capture": "Press the key you want to use",
@@ -259,15 +259,15 @@
         "title": "Try your first dictation",
         "titleLineOne": "Try your",
         "titleLineTwo": "first dictation",
-        "description": "Press {{hotkey}} and start speaking. WhisperAsh will turn your voice into text.",
-        "founder": "Hey, I’m Gabe, the founder. Thanks for trying WhisperAsh!",
-        "prompt": "Click the box below, press your shortcut, and tell me: what would you love WhisperAsh to do for you?",
-        "placeholder": "Click here, then press your shortcut. WhisperAsh types into any text box."
+        "description": "Press {{hotkey}} and start speaking. VoiceNote will turn your voice into text.",
+        "founder": "Hey, I’m Gabe, the founder. Thanks for trying VoiceNote!",
+        "prompt": "Click the box below, press your shortcut, and tell me: what would you love VoiceNote to do for you?",
+        "placeholder": "Click here, then press your shortcut. VoiceNote types into any text box."
       },
       "assistantDemo": {
-        "title": "Meet WhisperAsh Assistant",
+        "title": "Meet VoiceNote Assistant",
         "titleLineOne": "Meet",
-        "titleLineTwo": "WhisperAsh Assistant",
+        "titleLineTwo": "VoiceNote Assistant",
         "email": {
           "subject": "Coffee next week?",
           "senderName": "Maria Alvarez",
@@ -301,13 +301,13 @@
         "typing": "Typing…"
       },
       "notes": {
-        "title": "Record meetings without a bot with WhisperAsh Notes",
+        "title": "Record meetings without a bot with VoiceNote Notes",
         "titleLineOne": "Record meetings without a bot",
-        "titleLineTwoPrefix": "with WhisperAsh",
+        "titleLineTwoPrefix": "with VoiceNote",
         "titleLineTwoBrand": "Notes",
-        "description": "WhisperAsh turns your conversation into clear notes. No meeting bot joins your call.",
+        "description": "VoiceNote turns your conversation into clear notes. No meeting bot joins your call.",
         "hero": {
-          "description": "Record your meeting and let WhisperAsh turn the conversation into clear, organized notes.",
+          "description": "Record your meeting and let VoiceNote turn the conversation into clear, organized notes.",
           "chat": "Chat with your meeting notes",
           "transcript": "Review the full transcript",
           "speakers": "See who said what"
@@ -323,16 +323,16 @@
         }
       },
       "setupChoice": {
-        "title": "Choose your WhisperAsh setup",
+        "title": "Choose your VoiceNote setup",
         "titleLineOne": "Choose your",
-        "titleLineTwo": "WhisperAsh setup",
+        "titleLineTwo": "VoiceNote setup",
         "description": "Pick the option that fits how you work.",
         "unavailable": {
           "title": "No setup option is available",
           "description": "Your workspace policy does not allow a complete transcription and AI setup. Contact your administrator."
         },
         "cloud": {
-          "title": "WhisperAsh Cloud",
+          "title": "VoiceNote Cloud",
           "description": "Get 2,000 free words each week. Your settings stay synced across devices.",
           "continue": "Continue for free",
           "signIn": "Sign in to use Cloud",
@@ -516,14 +516,14 @@
       "accessibilityTitle": "Accessibility",
       "accessibilityDescription": "Types the finished text straight into whatever app you're in — docs, email, chat.",
       "testAndGrant": "Test & Grant",
-      "requiredForApp": "Required for WhisperAsh to work",
+      "requiredForApp": "Required for VoiceNote to work",
       "microphoneRequired": "Microphone access required",
       "openSystemSettings": "Open System Settings",
       "systemAudioTitle": "System Audio",
       "systemAudioDescription": "Lets the meeting recorder hear the other side of your calls — meetings, lectures, podcasts. You can turn this on later in Settings.",
       "optional": "Optional",
       "recommended": "Recommended",
-      "accessibilityTroubleshooting": "In System Settings → Accessibility, switch WhisperAsh's toggle off and back on. If WhisperAsh isn't in the list at all, click + and add it from your Applications folder. Still stuck? Email support@openwhispr.com."
+      "accessibilityTroubleshooting": "In System Settings → Accessibility, switch VoiceNote's toggle off and back on. If VoiceNote isn't in the list at all, click + and add it from your Applications folder. Still stuck? Email support@openwhispr.com."
     },
     "transcription": {
       "title": "Transcription Setup",
@@ -543,18 +543,18 @@
       "textareaPlaceholder": "Click here and use your hotkey to dictate..."
     },
     "connectivity": {
-      "title": "We can't reach WhisperAsh Cloud from this network",
+      "title": "We can't reach VoiceNote Cloud from this network",
       "body": "{{cause}} You can switch to the local engine, or continue and try again later.",
       "useLocal": "Use local engine",
       "continue": "Continue anyway"
     },
     "useCase": {
-      "title": "How will you use WhisperAsh?",
+      "title": "How will you use VoiceNote?",
       "titleLineOne": "How will you",
-      "titleLineTwo": "use WhisperAsh?",
+      "titleLineTwo": "use VoiceNote?",
       "description": "Choose all that apply. We’ll tailor your setup.",
       "noteLabel": "Anything else you'd like us to know?",
-      "notePlaceholder": "Tell us how you plan to use WhisperAsh (Optional)",
+      "notePlaceholder": "Tell us how you plan to use VoiceNote (Optional)",
       "proceedToSetup": "Proceed to setup",
       "options": {
         "dictation": {
@@ -587,13 +587,13 @@
     "meeting": {
       "title": "Meeting notes",
       "description": "Capture and summarize your meetings",
-      "autoDetect": "WhisperAsh automatically detects when you're in a meeting and offers to start notes — nothing is recorded without you.",
+      "autoDetect": "VoiceNote automatically detects when you're in a meeting and offers to start notes — nothing is recorded without you.",
       "hotkeyLabel": "Meeting hotkey",
       "hotkeyHint": "Optional — press it in any meeting to start a note instantly."
     },
     "finish": {
       "title": "You're all set",
-      "cloudDescription": "You're on WhisperAsh Cloud — fast, accurate, zero data retention, 2,000 words free every week. Prefer everything on-device? Switch to local processing in Settings.",
+      "cloudDescription": "You're on VoiceNote Cloud — fast, accurate, zero data retention, 2,000 words free every week. Prefer everything on-device? Switch to local processing in Settings.",
       "localDescription": "You're set up with local processing or your own key. Adjust how your audio is processed anytime in Settings.",
       "cleanupNote": "AI text cleanup runs with sensible defaults. You can adjust it anytime in Settings.",
       "openSettings": "Open Settings",
@@ -629,20 +629,20 @@
       "return": "Return to onboarding",
       "missingApp": "Or use + to select the app",
       "failed": "Could not check access.",
-      "microphone": "Turn on WhisperAsh in Microphone.",
-      "accessibility": "Drag WhisperAsh into Accessibility, then turn it on.",
-      "systemAudio": "Turn on WhisperAsh under System Audio Recording Only.",
-      "screenContext": "Drag WhisperAsh into Screen & System Audio Recording, then turn it on.",
+      "microphone": "Turn on VoiceNote in Microphone.",
+      "accessibility": "Drag VoiceNote into Accessibility, then turn it on.",
+      "systemAudio": "Turn on VoiceNote under System Audio Recording Only.",
+      "screenContext": "Drag VoiceNote into Screen & System Audio Recording, then turn it on.",
       "settings": "Open Settings",
       "check": "Check again",
-      "restart": "Restart WhisperAsh",
-      "restartRequired": "Restart WhisperAsh to apply screen access."
+      "restart": "Restart VoiceNote",
+      "restartRequired": "Restart VoiceNote to apply screen access."
     }
   },
   "streaming": {
     "errors": {
       "cloudUnreachable": {
-        "title": "Can't reach WhisperAsh Cloud",
+        "title": "Can't reach VoiceNote Cloud",
         "generic": "Network request failed. Check your connection.",
         "dnsBlocked": "DNS isn't resolving openwhispr.com — an ad blocker or filter may be blocking it.",
         "refused": "Connection was refused — likely a firewall or VPN.",
@@ -655,13 +655,13 @@
   "controlPanel": {
     "updateRequiredByOrg": {
       "title": "Update required",
-      "description": "Your organization requires WhisperAsh {{version}} or newer. Please update the app."
+      "description": "Your organization requires VoiceNote {{version}} or newer. Please update the app."
     },
     "update": {
       "readyTitle": "Update ready to install",
       "readyDescription": "Click 'Install Update' to restart with the latest version.",
       "installTitle": "Install Update",
-      "installDescription": "WhisperAsh will restart to apply the update. Any in-progress work will be saved.",
+      "installDescription": "VoiceNote will restart to apply the update. Any in-progress work will be saved.",
       "couldNotInstallTitle": "Couldn't install update",
       "couldNotInstallDescription": "Something went wrong. Please try again.",
       "couldNotDownloadTitle": "Couldn't download update",
@@ -676,7 +676,7 @@
     },
     "accessibilityMissing": {
       "title": "Accessibility permissions needed",
-      "description": "We've detected that WhisperAsh needs accessibility permissions to work properly. Please enable them below."
+      "description": "We've detected that VoiceNote needs accessibility permissions to work properly. Please enable them below."
     },
     "billing": {
       "pastDueTitle": "We couldn't process your payment",
@@ -772,7 +772,7 @@
     },
     "cloudNudge": {
       "title": "You're signed in",
-      "description": "Dictation still runs on your own setup. You can switch to WhisperAsh Cloud anytime.",
+      "description": "Dictation still runs on your own setup. You can switch to VoiceNote Cloud anytime.",
       "action": "Open Settings"
     }
   },
@@ -884,7 +884,7 @@
           "modelNotFound": "AWS Bedrock could not find the selected model in region {{region}}. Check the model ID and whether it is available in that region.",
           "configurationRejected": "AWS Bedrock rejected the model configuration for region {{region}}. Check the model ID, inference profile, and region.",
           "notConfigured": "AWS Bedrock is not configured correctly. Check the region and AWS credentials.",
-          "serviceUnavailable": "AWS Bedrock is temporarily unavailable due to high demand. This is an AWS service issue, not an WhisperAsh outage. Please try again in a few minutes.",
+          "serviceUnavailable": "AWS Bedrock is temporarily unavailable due to high demand. This is an AWS service issue, not an VoiceNote outage. Please try again in a few minutes.",
           "throttled": "AWS Bedrock is temporarily limiting requests because it is receiving too many. Please wait a moment and try again. If this continues, ask your AWS administrator to check your Bedrock usage and quotas.",
           "timeout": "AWS Bedrock did not respond in time. Please try again. If this continues, check your internet connection and AWS Bedrock service status.",
           "network": "AWS Bedrock could not be reached. Check your internet connection and try again.",
@@ -969,7 +969,7 @@
   },
   "hooks": {
     "audioRecording": {
-      "cleanupSignedOut": "AI cleanup uses WhisperAsh Cloud, but you're signed out.",
+      "cleanupSignedOut": "AI cleanup uses VoiceNote Cloud, but you're signed out.",
       "cleanupUnconfigured": "AI cleanup is on, but no cleanup model is set up.",
       "errorTitles": {
         "sessionExpired": "Session Expired",
@@ -1010,7 +1010,7 @@
         "description": "Part of the recording couldn't be transcribed."
       },
       "errorDescriptions": {
-        "sessionExpired": "Your WhisperAsh Cloud session is unavailable. Please sign in again from Settings.",
+        "sessionExpired": "Your VoiceNote Cloud session is unavailable. Please sign in again from Settings.",
         "offline": "You're offline. Cloud transcription requires an internet connection.",
         "dailyLimitReached": "You've reached today's transcription limit. Try again tomorrow or upgrade your plan.",
         "providerRateLimited": "Your transcription provider rate-limited the request. Wait a moment and try again.",
@@ -1023,7 +1023,7 @@
         "managedRouteInvalid": "Managed transcription couldn't start due to a configuration mismatch. Try again or contact your administrator.",
         "managedAuthRejected": "Your organization's managed transcription credentials were rejected. Contact your administrator.",
         "managedRequestRejected": "Your organization's transcription service refused this audio (HTTP {{status}}). Try again or contact your administrator.",
-        "managedResponseMalformed": "Your organization's transcription service sent a response WhisperAsh couldn't read. Try again or contact your administrator.",
+        "managedResponseMalformed": "Your organization's transcription service sent a response VoiceNote couldn't read. Try again or contact your administrator.",
         "managedChunkTooLarge": "This audio couldn't be split small enough for your organization's transcription service. Contact your administrator.",
         "streamingOnlyProvider": "This provider only supports live transcription. Choose another provider for file uploads and retries.",
         "providerKeyMissing": "No API key is set for your transcription provider. Add it in Settings → Speech to Text.",
@@ -1049,24 +1049,24 @@
       },
       "selectionEditing": {
         "notAppliedTitle": "Selection edit not applied",
-        "changed": "The selected text or target app changed while WhisperAsh was processing. Nothing was replaced.",
+        "changed": "The selected text or target app changed while VoiceNote was processing. Nothing was replaced.",
         "expired": "The selection edit took too long and expired. Select the text and try again.",
-        "pasteFailed": "WhisperAsh generated the edit but could not replace the selected text.",
-        "modifiersHeld": "WhisperAsh generated the edit, but a modifier key (like Ctrl or Shift) was still held down, so it was not applied. The edit is on the clipboard.",
-        "modifiersHeldClipboardFailed": "WhisperAsh generated the edit, but a modifier key (like Ctrl or Shift) was still held down, so it was not applied, and it could not be copied to the clipboard either.",
-        "unavailable": "WhisperAsh could not safely read the selected text. Check accessibility or input automation permissions and try again.",
+        "pasteFailed": "VoiceNote generated the edit but could not replace the selected text.",
+        "modifiersHeld": "VoiceNote generated the edit, but a modifier key (like Ctrl or Shift) was still held down, so it was not applied. The edit is on the clipboard.",
+        "modifiersHeldClipboardFailed": "VoiceNote generated the edit, but a modifier key (like Ctrl or Shift) was still held down, so it was not applied, and it could not be copied to the clipboard either.",
+        "unavailable": "VoiceNote could not safely read the selected text. Check accessibility or input automation permissions and try again.",
         "tooLarge": "The selection is too large to edit safely. Select 6,000 characters or fewer.",
         "reasoningFailed": "The AI could not complete the selection edit. Your original text was not changed.",
         "invalidResponse": "The AI returned an invalid edit response. Nothing was replaced. Select the text and try again.",
         "emptyResponse": "The AI returned an empty edit. Nothing was replaced. Try a more specific instruction.",
         "truncatedResponse": "The AI stopped before completing the edit. Nothing was replaced. Try selecting less text.",
-        "wlCopyMissing": "WhisperAsh generated the edit, but on this desktop Wayland apps can only read pasted text through wl-copy. Install wl-clipboard to apply edits.",
-        "wlCopyFailed": "WhisperAsh generated the edit, but wl-copy couldn't copy it for Wayland apps, so it wasn't applied."
+        "wlCopyMissing": "VoiceNote generated the edit, but on this desktop Wayland apps can only read pasted text through wl-copy. Install wl-clipboard to apply edits.",
+        "wlCopyFailed": "VoiceNote generated the edit, but wl-copy couldn't copy it for Wayland apps, so it wasn't applied."
       },
       "pastePermission": {
         "title": "Allow automatic pasting",
-        "description": "Enable WhisperAsh in System Settings → Privacy & Security → Accessibility.",
-        "settingsFailed": "Couldn't open Settings. Open System Settings → Privacy & Security → Accessibility and enable WhisperAsh.",
+        "description": "Enable VoiceNote in System Settings → Privacy & Security → Accessibility.",
+        "settingsFailed": "Couldn't open Settings. Open System Settings → Privacy & Security → Accessibility and enable VoiceNote.",
         "manualPaste": "Copy your text below, then press {{shortcut}} to paste it.",
         "openSettings": "Open Settings",
         "copyToClipboard": "Copy to clipboard",
@@ -1078,7 +1078,7 @@
       "pasteFailed": {
         "title": "Couldn't paste automatically"
       },
-      "interruptedRecordingRecovered": "Recovered after WhisperAsh closed before this dictation finished.",
+      "interruptedRecordingRecovered": "Recovered after VoiceNote closed before this dictation finished.",
       "waylandClipboard": {
         "title": "Transcription not pasted",
         "wlCopyMissing": "On this desktop, Wayland apps can only read pasted text through wl-copy. Install wl-clipboard to paste your dictations.",
@@ -1156,7 +1156,7 @@
       "micErrors": {
         "accessFailed": "Microphone access failed. Please try again.",
         "noMicrophones": "No microphones were detected. Connect or select a microphone in {{settingsPath}}.",
-        "permissionDenied": "Permission was denied. Open {{privacyPath}} and allow WhisperAsh.",
+        "permissionDenied": "Permission was denied. Open {{privacyPath}} and allow VoiceNote.",
         "couldNotStart": "Could not start the selected microphone. Choose an input device in {{settingsPath}}, then rerun the test.",
         "noActiveInput": "No active audio input was found. Pick a microphone in {{settingsPath}}.",
         "unknown": "Microphone access failed: {{error}}. Select a different input device and try again.",
@@ -1185,8 +1185,8 @@
         "accessibilityNeeded": "Please grant accessibility permissions in System Settings to enable automatic text pasting.",
         "windowsReady": "Windows does not require special permissions for automatic pasting. You're all set!",
         "linuxReadyWithMethod": "Automatic pasting is available using {{method}}. You are all set!",
-        "waylandClipboardMode": "Automatic pasting is not available on this Wayland session. WhisperAsh will copy text to your clipboard and you can paste with Ctrl+V.",
-        "optionalPasteTool": "For automatic pasting, install {{tool}}:\n\n{{installCmd}}{{waylandNote}}\n\nWithout this, you can still use WhisperAsh - text will be copied to your clipboard and you can paste with Ctrl+V."
+        "waylandClipboardMode": "Automatic pasting is not available on this Wayland session. VoiceNote will copy text to your clipboard and you can paste with Ctrl+V.",
+        "optionalPasteTool": "For automatic pasting, install {{tool}}:\n\n{{installCmd}}{{waylandNote}}\n\nWithout this, you can still use VoiceNote - text will be copied to your clipboard and you can paste with Ctrl+V."
       },
       "alerts": {
         "accessibilityNeeded": "Accessibility permissions needed! Please grant them in System Settings."
@@ -1199,7 +1199,7 @@
         "defaultPasteTool": "xdotool",
         "xdotoolXwayland": "xdotool (XWayland apps)"
       },
-      "accessibilityTestText": "WhisperAsh accessibility test",
+      "accessibilityTestText": "VoiceNote accessibility test",
       "warning": {
         "messages": {
           "macos": "Check Sound settings to select your input device",
@@ -1276,7 +1276,7 @@
       "emailRequired": "Enter your work email to use SSO.",
       "failed": "Single sign-on failed. Please try again.",
       "companySignInTitle": "Use your company sign-in",
-      "requiredDescription": "{{domain}} requires SSO for WhisperAsh.",
+      "requiredDescription": "{{domain}} requires SSO for VoiceNote.",
       "availableDescription": "Your {{domain}} account is ready for company SSO.",
       "useEmailInstead": "Use email and password instead"
     },
@@ -1288,9 +1288,9 @@
       "protocolUnavailable": "Browser sign-in unavailable — re-register the openwhispr:// protocol in your system's Default Apps settings."
     },
     "welcomeSubtitle": "The power of your voice. On your terms.",
-    "welcomeTitle": "Welcome to WhisperAsh",
+    "welcomeTitle": "Welcome to VoiceNote",
     "sessionExpired": "Session expired. Please restart the sign-up process.",
-    "unconfirmedSession": "We couldn't confirm your sign-in, so nothing was changed. Try again once WhisperAsh can reach its servers."
+    "unconfirmedSession": "We couldn't confirm your sign-in, so nothing was changed. Try again once VoiceNote can reach its servers."
   },
   "calendar": {
     "title": "Google Calendar",
@@ -1331,7 +1331,7 @@
     "systemAudioRequired": "System Audio permission is needed to capture other participants' audio.",
     "openSettings": "Open System Settings",
     "connectCalendar": "Connect your calendar",
-    "connectCalendarDescription": "See your meetings and join them without leaving WhisperAsh.",
+    "connectCalendarDescription": "See your meetings and join them without leaving VoiceNote.",
     "connectCalendarButton": "Connect Calendar"
   },
   "cleanupPrompt": "Cleanup",
@@ -1402,7 +1402,7 @@
   },
   "apiKeysSection": {
     "title": "API Keys",
-    "description": "Create keys to access the WhisperAsh API programmatically.",
+    "description": "Create keys to access the VoiceNote API programmatically.",
     "empty": "No API keys yet",
     "createButton": "Create API Key",
     "create": {
@@ -1608,15 +1608,15 @@
     "recheckChecking": "Checking...",
     "title": "Automatic Pasting",
     "usingMethodPrefix": "Using",
-    "waylandClipboardDescription": "Automatic pasting isn't available on this Wayland session. WhisperAsh will copy text to your clipboard so you can paste manually with Ctrl+V.",
+    "waylandClipboardDescription": "Automatic pasting isn't available on this Wayland session. VoiceNote will copy text to your clipboard so you can paste manually with Ctrl+V.",
     "waylandClipboardTitle": "Clipboard Mode on Wayland",
     "windowsReady": "Windows supports automatic pasting out of the box. No setup required!",
-    "withoutToolPrefix": "Without this tool, WhisperAsh will copy text to your clipboard. You can then paste manually with Ctrl+V.",
+    "withoutToolPrefix": "Without this tool, VoiceNote will copy text to your clipboard. You can then paste manually with Ctrl+V.",
     "wtypeCosmicTerminalsDescription": "On COSMIC, terminals such as Warp only receive pasted text through wtype. Other apps already paste without it.",
     "wtypeFallbackDescription": "wtype is the preferred auto-paste method for this wlroots compositor. A fallback is available, but may be less reliable.",
     "xwaylandAppsOnly": "automatic pasting works for XWayland apps only",
     "wlClipboardTitle": "Install wl-clipboard to paste into Wayland apps",
-    "wlClipboardDescription": "On this desktop, Wayland apps can only read text that WhisperAsh copies through wl-copy. To paste dictation into them, install wl-clipboard:"
+    "wlClipboardDescription": "On this desktop, Wayland apps can only read text that VoiceNote copies through wl-copy. To paste dictation into them, install wl-clipboard:"
   },
   "promptStudio": {
     "common": {
@@ -1665,7 +1665,7 @@
       "none": "None",
       "outputLabel": "Output",
       "processing": "Processing...",
-      "openwhisprCloud": "WhisperAsh Cloud",
+      "openwhisprCloud": "VoiceNote Cloud",
       "providerLabel": "Provider",
       "run": "Run Test",
       "customEndpoint": "Custom endpoint",
@@ -1766,7 +1766,7 @@
         "description": "Check your connection and try again.",
         "retry": "Retry"
       },
-      "staleList": "Couldn't reach WhisperAsh. Showing your workspaces from the last time you were connected.",
+      "staleList": "Couldn't reach VoiceNote. Showing your workspaces from the last time you were connected.",
       "tab": {
         "general": "General",
         "members": "Members",
@@ -2291,7 +2291,7 @@
         "nextInvoice": "Next invoice",
         "manageStripe": "Manage in Stripe",
         "startSubscription": "Start subscription",
-        "provisionedPlan": "Set up by WhisperAsh. Contact sales to change the plan or seats.",
+        "provisionedPlan": "Set up by VoiceNote. Contact sales to change the plan or seats.",
         "planLabel": {
           "business": "Business",
           "pro": "Pro",
@@ -2473,17 +2473,17 @@
       "offline": "Offline",
       "offlineAccount": {
         "title": "Showing your last sign-in",
-        "description": "Sync and account changes are paused until WhisperAsh can reach its servers."
+        "description": "Sync and account changes are paused until VoiceNote can reach its servers."
       },
       "pastDue": {
         "description": "You're on the free plan for now. Update your payment method to get back to Pro.",
         "title": "We couldn't process your payment"
       },
       "planDescriptions": {
-        "freeUsage": "{{used}} / {{limit}} WhisperAsh Cloud words this week",
+        "freeUsage": "{{used}} / {{limit}} VoiceNote Cloud words this week",
         "byokUnlimited": "Your own API keys and local models remain unlimited.",
         "nextBilling": "Next billing: {{date}}",
-        "pastDue": "{{used}} / {{limit}} WhisperAsh Cloud words this week - update payment to restore Pro",
+        "pastDue": "{{used}} / {{limit}} VoiceNote Cloud words this week - update payment to restore Pro",
         "trial": "{{days}} days remaining - unlimited transcriptions",
         "unlimited": "Unlimited",
         "accessUntil": "Access until {{date}}",
@@ -2503,7 +2503,7 @@
           "price": "$0",
           "period": "forever",
           "features": [
-            "## WhisperAsh Cloud",
+            "## VoiceNote Cloud",
             "2,000 words/week transcription",
             "5 hours of meeting recordings/month",
             "## Always free",
@@ -2606,7 +2606,7 @@
       "title": "Account",
       "toasts": {
         "approachingLimit": {
-          "description": "You've used {{used}} of {{limit}} WhisperAsh Cloud words this week. Upgrade to Pro for unlimited use.",
+          "description": "You've used {{used}} of {{limit}} VoiceNote Cloud words this week. Upgrade to Pro for unlimited use.",
           "title": "Approaching Cloud word limit"
         }
       },
@@ -2626,7 +2626,7 @@
         "button": "Delete My Account",
         "deleting": "Deleting...",
         "title": "Delete Your Account?",
-        "description": "This permanently deletes your WhisperAsh account and personal data. Workspace-owned content and data belonging to other local users stay on this device.",
+        "description": "This permanently deletes your VoiceNote account and personal data. Workspace-owned content and data belonging to other local users stay on this device.",
         "confirmText": "Delete Account",
         "eraseDeviceLabel": "Also erase all data from this device",
         "eraseDeviceDescription": "Deletes every local user's notes and workspace cache, downloaded models, settings, calendar connections, credentials, and recordings.",
@@ -2704,7 +2704,7 @@
       "enableTextCleanup": "Enable text cleanup",
       "enableTextCleanupDescription": "Use AI to remove filler words, fix grammar, and polish punctuation",
       "modes": {
-        "openwhispr": "WhisperAsh Cloud",
+        "openwhispr": "VoiceNote Cloud",
         "providers": "Bring your own key",
         "local": "Local",
         "selfHosted": "Self-Hosted",
@@ -2715,13 +2715,13 @@
         "selfHostedDesc": "Your own server on your network.",
         "enterpriseDesc": "Use your organization's cloud account (AWS, Azure, GCP)."
       },
-      "openwhisprCloud": "WhisperAsh Cloud",
+      "openwhisprCloud": "VoiceNote Cloud",
       "openwhisprCloudDescription": "Reliable accuracy. No setup needed.",
       "title": "AI Text Enhancement",
       "toasts": {
         "switchedCloud": {
-          "description": "Text enhancement will use WhisperAsh's cloud service.",
-          "title": "Switched to WhisperAsh Cloud"
+          "description": "Text enhancement will use VoiceNote's cloud service.",
+          "title": "Switched to VoiceNote Cloud"
         },
         "switchedCustom": {
           "description": "Configure your own provider and API key.",
@@ -2817,7 +2817,7 @@
       "appearance": {
         "auto": "Auto",
         "dark": "Dark",
-        "description": "Control how WhisperAsh looks",
+        "description": "Control how VoiceNote looks",
         "light": "Light",
         "theme": "Theme",
         "themeDescription": "Choose light, dark, or match your system",
@@ -2845,8 +2845,8 @@
         "linuxPttSetupDescription": "Your user needs access to keyboard input devices.",
         "linuxPttSetupNote": "After running the command, log out of your Linux user account, then log back in.",
         "hyprlandConfigWriteWarningTitle": "Hyprland keybinds will not persist",
-        "hyprlandConfigWriteWarningDescription": "WhisperAsh cannot write to {{path}}, so keybinds will not survive a Hyprland config reload. Make sure the file exists and is writable.",
-        "hyprlandUnbindDescription": "On Hyprland, WhisperAsh claims the selected shortcut. Any existing Hyprland bind that uses the same key combination will be unbound when WhisperAsh registers its shortcut."
+        "hyprlandConfigWriteWarningDescription": "VoiceNote cannot write to {{path}}, so keybinds will not survive a Hyprland config reload. Make sure the file exists and is writable.",
+        "hyprlandUnbindDescription": "On Hyprland, VoiceNote claims the selected shortcut. Any existing Hyprland bind that uses the same key combination will be unbound when VoiceNote registers its shortcut."
       },
       "meetingHotkey": {
         "title": "Meeting Mode Hotkey",
@@ -2872,7 +2872,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "Control which notifications WhisperAsh can show",
+        "description": "Control which notifications VoiceNote can show",
         "disableAll": "Disable all notifications",
         "disableAllDescription": "Silence everything except error messages",
         "meetingDetection": "Meeting detection",
@@ -2888,15 +2888,15 @@
         "keepInClipboardDescription": "Keep dictated text in your clipboard so you can paste it manually if needed"
       },
       "startup": {
-        "launchAtLogin": "Start WhisperAsh when Windows starts",
-        "launchAtLoginDescription": "Start WhisperAsh in the background when you log in",
+        "launchAtLogin": "Start VoiceNote when Windows starts",
+        "launchAtLoginDescription": "Start VoiceNote in the background when you log in",
         "title": "Startup",
-        "description": "Control how WhisperAsh behaves when it launches",
+        "description": "Control how VoiceNote behaves when it launches",
         "startMinimized": "Start minimized",
         "startMinimizedDescription": "Launch without showing the control panel window",
         "needsApproval": {
           "title": "Approval needed in System Settings",
-          "description": "macOS registered WhisperAsh as a login item but is waiting for you to allow it under Login Items.",
+          "description": "macOS registered VoiceNote as a login item but is waiting for you to allow it under Login Items.",
           "action": "Open Login Items"
         }
       },
@@ -2948,7 +2948,7 @@
           "group": {
             "step1Title": "Add your user to the input group",
             "step2Title": "Log out and back in",
-            "step2Desc": "Group changes only take effect after a new login session. Log out of your desktop and log back in, then reopen WhisperAsh."
+            "step2Desc": "Group changes only take effect after a new login session. Log out of your desktop and log back in, then reopen VoiceNote."
           },
           "service": {
             "step1Title": "Create the service directory",
@@ -2972,7 +2972,7 @@
           "manualTitle": "Add this to your configuration",
           "manualDesc": "Configure it yourself, then rebuild.",
           "flakeTitle": "Installing via our flake?",
-          "flakeDesc": "If you install WhisperAsh from the flake, programs.openwhispr.enable turns on ydotool, the uinput module and the group memberships for you.",
+          "flakeDesc": "If you install VoiceNote from the flake, programs.openwhispr.enable turns on ydotool, the uinput module and the group memberships for you.",
           "rebuildNote": "Run sudo nixos-rebuild switch, then log out and back in so the group change and the /dev/uinput rule take effect. Replace <you> with your username."
         },
         "wlCopyDesc": "Clipboard tool that Wayland apps read pasted text from on this desktop"
@@ -3008,7 +3008,7 @@
           },
           "installUpdate": {
             "confirmText": "Install & Restart",
-            "description": "WhisperAsh will restart to apply the update.",
+            "description": "VoiceNote will restart to apply the update.",
             "title": "Install Update"
           },
           "noUpdates": {
@@ -3040,13 +3040,13 @@
     "permissions": {
       "accessibilityDescription": "Required for auto-paste to work after transcription",
       "accessibilityTitle": "Accessibility",
-      "description": "Test and manage system permissions required for WhisperAsh to function correctly",
+      "description": "Test and manage system permissions required for VoiceNote to function correctly",
       "microphoneDescription": "Captures your voice for dictation and transcription",
       "microphoneTitle": "Microphone",
       "resetAccessibility": {
-        "description": "This will remove WhisperAsh from accessibility permissions. You'll need to re-grant access in System Settings > Privacy & Security > Accessibility.",
+        "description": "This will remove VoiceNote from accessibility permissions. You'll need to re-grant access in System Settings > Privacy & Security > Accessibility.",
         "label": "Reset accessibility permissions",
-        "rowDescription": "Fix issues after reinstalling or rebuilding the app by removing and re-adding WhisperAsh in System Settings",
+        "rowDescription": "Fix issues after reinstalling or rebuilding the app by removing and re-adding VoiceNote in System Settings",
         "title": "Reset Accessibility Permissions"
       },
       "optional": "Optional",
@@ -3068,9 +3068,9 @@
       "description": "Control what data leaves your device. Everything is off by default.",
       "title": "Privacy",
       "usageAnalytics": "Usage analytics",
-      "usageAnalyticsDescription": "Help us improve WhisperAsh by sharing anonymous performance metrics. We never send transcription content — only timing and error data.",
+      "usageAnalyticsDescription": "Help us improve VoiceNote by sharing anonymous performance metrics. We never send transcription content — only timing and error data.",
       "modelListUpdates": "Model list updates",
-      "modelListUpdatesDescription": "Check WhisperAsh's public model list on GitHub every 15 minutes for new and retired models. Changes take full effect after restart.",
+      "modelListUpdatesDescription": "Check VoiceNote's public model list on GitHub every 15 minutes for new and retired models. Changes take full effect after restart.",
       "insightsSync": "Sync personal Insights",
       "insightsSyncDescription": "Sync word counts, the date and exact time of each dictation, durations, and model types across your devices. Transcript content is never included. When you're signed in, clearing history also removes these counters from this device and your account.",
       "insightsSyncRequiresAccount": "Sign in to sync content-free Insights data across your devices.",
@@ -3133,9 +3133,9 @@
     "transcription": {
       "customSetup": "Custom Setup",
       "customSetupDescription": "Use your own provider and API key.",
-      "description": "Choose how WhisperAsh transcribes your voice",
+      "description": "Choose how VoiceNote transcribes your voice",
       "modes": {
-        "openwhispr": "WhisperAsh Cloud",
+        "openwhispr": "VoiceNote Cloud",
         "providers": "Cloud Providers",
         "local": "Local",
         "selfHosted": "Self-Hosted",
@@ -3146,13 +3146,13 @@
         "enterprise": "Enterprise cloud",
         "enterpriseDesc": "Audio goes to your organization's own cloud."
       },
-      "openwhisprCloud": "WhisperAsh Cloud",
+      "openwhisprCloud": "VoiceNote Cloud",
       "openwhisprCloudDescription": "Reliable accuracy. No setup needed.",
       "title": "Speech to Text",
       "toasts": {
         "switchedCloud": {
-          "description": "Transcription will use WhisperAsh's cloud service.",
-          "title": "Switched to WhisperAsh Cloud"
+          "description": "Transcription will use VoiceNote's cloud service.",
+          "title": "Switched to VoiceNote Cloud"
         },
         "switchedCustom": {
           "description": "Configure your own provider and API key.",
@@ -3238,7 +3238,7 @@
         }
       },
       "meetingEnterpriseOnly": "Your organization only allows enterprise cloud transcription, which does not cover meeting recording yet.",
-      "meetingCloudSignedOut": "Note recordings can't start on WhisperAsh Cloud while you're signed out. Choose another engine above."
+      "meetingCloudSignedOut": "Note recordings can't start on VoiceNote Cloud while you're signed out. Choose another engine above."
     },
     "intelligence": {
       "gpuDevice": {
@@ -3461,12 +3461,12 @@
     "policy": {
       "guidance": "Your organization approved these models. Pick one that suits your computer.",
       "notApproved": "Not approved by your organization",
-      "noneSupported": "Your organization hasn't approved any on-device models this app version supports. Update WhisperAsh or contact your administrator.",
+      "noneSupported": "Your organization hasn't approved any on-device models this app version supports. Update VoiceNote or contact your administrator.",
       "emptyIntersection": "Your workspaces have no approved local model in common. Contact your administrator.",
       "modelBlocked": "Choose a local model your organization has approved.",
       "modeBlocked": "Your organization has disabled local processing.",
       "unresolved": "Workspace policy could not be resolved. Connect and try again.",
-      "versionBlocked": "Update WhisperAsh to use your organization’s approved models.",
+      "versionBlocked": "Update VoiceNote to use your organization’s approved models.",
       "updateRequired": "Update required",
       "unavailable": "Unavailable right now",
       "installedTitle": "Installed local models",
@@ -3577,7 +3577,7 @@
       "emptyStrip_one": "{{count}} teammate hasn't joined the leaderboard yet. Rankings start when they do.",
       "emptyStrip_other": "{{count}} teammates haven't joined the leaderboard yet. Rankings start when they do.",
       "copyNudge": "Copy a nudge",
-      "nudgeText": "Join the leaderboard in WhisperAsh → Insights so we can see the team board.",
+      "nudgeText": "Join the leaderboard in VoiceNote → Insights so we can see the team board.",
       "nudgeCopied": "Nudge copied",
       "nudgeCopyError": "Couldn't copy the nudge",
       "joinTitle": "See where you rank in {{scope}}",
@@ -3613,7 +3613,7 @@
         "desktop_words": "Desktop words",
         "mobile_words": "Mobile words"
       },
-      "shareText": "See where I rank on WhisperAsh.",
+      "shareText": "See where I rank on VoiceNote.",
       "shareTitle": "Share leaderboard",
       "shareDescription": "Copy or download this card, or copy it before opening a social composer.",
       "copyImage": "Copy image",
@@ -3725,7 +3725,7 @@
     },
     "join": {
       "title": "Join your team",
-      "domainTitle": "Your team is on WhisperAsh",
+      "domainTitle": "Your team is on VoiceNote",
       "description": "These workspaces have someone from your email domain.",
       "invitedDescription": "You've been invited to a workspace.",
       "invitedBy": "Invited by {{inviter}} as {{role}}",
@@ -4001,7 +4001,7 @@
     },
     "tryAgain": "Try Again",
     "card": {
-      "brand": "WhisperAsh",
+      "brand": "VoiceNote",
       "signalId": "Signal ID",
       "audioSignature": "Your audio signature",
       "stop": "Stop",
@@ -4098,7 +4098,7 @@
     },
     "structureIntro": {
       "title": "Where your notes live",
-      "description": "WhisperAsh separates private thoughts from shared work so the right people see the right notes.",
+      "description": "VoiceNote separates private thoughts from shared work so the right people see the right notes.",
       "personal": {
         "title": "Personal space",
         "description": "Only you can see the folders and notes here."
@@ -4259,7 +4259,7 @@
       "newFolder": "New Folder",
       "folderName": "Folder name",
       "create": "Create",
-      "openwhisprCloud": "WhisperAsh Cloud",
+      "openwhisprCloud": "VoiceNote Cloud",
       "custom": "Custom",
       "selectFolder": "Select folder",
       "transcriptionFailed": "Transcription failed",
@@ -4269,17 +4269,17 @@
       "noProviderDescription": "Add an API key or download a local model to start transcribing.",
       "noProviderAction": "Open Transcription Settings",
       "fileTooLarge": "This file exceeds the 500 MB limit.",
-      "paidPlanRequired": "Cloud transcription for files over 25 MB requires a paid plan. Large files are processed with WhisperAsh Cloud for reliable, high-quality results.",
+      "paidPlanRequired": "Cloud transcription for files over 25 MB requires a paid plan. Large files are processed with VoiceNote Cloud for reliable, high-quality results.",
       "largeFileNote": "Large files are split and transcribed in parallel.",
       "chunkProgress": "Transcribing part {{completed}} of {{total}}...",
       "byokTooLarge": "Third-party API keys only support files up to {{size}} MB.",
-      "byokTooLargeDetail": "For files over {{size}} MB, WhisperAsh Cloud handles splitting, parallel processing, and reassembly — so you get reliable results without depending on third-party provider limits.",
-      "byokTooLargeNeedsAccount": "Create an account and upgrade to a paid plan to transcribe larger files with WhisperAsh Cloud.",
-      "byokTooLargeNeedsUpgrade": "Upgrade to a paid plan to transcribe larger files with WhisperAsh Cloud.",
-      "switchToCloudForLargeFiles": "Switch to WhisperAsh Cloud to transcribe this file.",
+      "byokTooLargeDetail": "For files over {{size}} MB, VoiceNote Cloud handles splitting, parallel processing, and reassembly — so you get reliable results without depending on third-party provider limits.",
+      "byokTooLargeNeedsAccount": "Create an account and upgrade to a paid plan to transcribe larger files with VoiceNote Cloud.",
+      "byokTooLargeNeedsUpgrade": "Upgrade to a paid plan to transcribe larger files with VoiceNote Cloud.",
+      "switchToCloudForLargeFiles": "Switch to VoiceNote Cloud to transcribe this file.",
       "createAccount": "Create Account",
       "upgrade": "Upgrade",
-      "switchToCloud": "WhisperAsh Cloud",
+      "switchToCloud": "VoiceNote Cloud",
       "orDivider": "or",
       "urlPlaceholder": "Paste a YouTube or audio URL",
       "urlDownloading": "Downloading audio...",
@@ -4339,7 +4339,7 @@
       },
       "systemAudioStopped": {
         "title": "Meeting audio stopped",
-        "description": "WhisperAsh is no longer capturing the other participants. Stop and start the recording again, or check your sound output device."
+        "description": "VoiceNote is no longer capturing the other participants. Stop and start the recording again, or check your sound output device."
       },
       "systemAudioQuiet": {
         "title": "Meeting audio has gone quiet",
@@ -4668,7 +4668,7 @@
       "duplicate": "A snippet with this trigger already exists",
       "emptyTitle": "Stuff you shouldn't have to say",
       "emptyTitleAccent": "twice",
-      "emptyDescription": "Speak a trigger word and WhisperAsh replaces it with whatever you saved — URLs, intros, sign-offs, prompts.",
+      "emptyDescription": "Speak a trigger word and VoiceNote replaces it with whatever you saved — URLs, intros, sign-offs, prompts.",
       "new": "New snippet",
       "examples": {
         "linkedinTrigger": "My LinkedIn",
@@ -4864,7 +4864,7 @@
     "submitBug": "Submit Bug"
   },
   "postMigration": {
-    "title": "Welcome back to WhisperAsh",
+    "title": "Welcome back to VoiceNote",
     "description": "Your notes and settings carried over from the previous version. macOS treats this as a new app though, so a few permissions need to be granted again.",
     "done": "Done",
     "remindLater": "Remind Me Later"
@@ -4893,11 +4893,11 @@
     "cudaDescription": "CUDA acceleration for supported NVIDIA GPUs. Requires a current compatible NVIDIA driver.",
     "vulkanDescription": "Vulkan acceleration for compatible AMD, Intel, and NVIDIA GPUs.",
     "activationFailed": "GPU acceleration unavailable",
-    "activationFailedDescription": "WhisperAsh switched to CPU transcription.",
-    "reasoningActivationFailedDescription": "WhisperAsh switched to CPU processing.",
+    "activationFailedDescription": "VoiceNote switched to CPU transcription.",
+    "reasoningActivationFailedDescription": "VoiceNote switched to CPU processing.",
     "retryActivation": "Retry GPU acceleration",
     "redownloadNeeded": "GPU pack needs re-downloading",
-    "redownloadNeededDescription": "This version of WhisperAsh can't use your installed GPU pack. Download it again to turn GPU acceleration back on.",
+    "redownloadNeededDescription": "This version of VoiceNote can't use your installed GPU pack. Download it again to turn GPU acceleration back on.",
     "redownloadButton": "Re-download GPU pack",
     "downloadFailed": "Couldn't download the GPU pack.",
     "remove": "Remove",
@@ -4918,11 +4918,11 @@
       "undo": "Undo",
       "accessibilityMissing": {
         "title": "Accessibility permissions required",
-        "description": "WhisperAsh needs accessibility permissions to detect your hotkey and paste text. Please enable them in the Control Panel."
+        "description": "VoiceNote needs accessibility permissions to detect your hotkey and paste text. Please enable them in the Control Panel."
       },
       "gpuFallback": {
         "title": "GPU acceleration unavailable",
-        "description": "WhisperAsh switched to CPU transcription.",
+        "description": "VoiceNote switched to CPU transcription.",
         "retry": "Retry GPU"
       },
       "gpuPackMigration": {
@@ -4965,7 +4965,7 @@
       "visionModelDescription": "Route commands that include a screenshot to a different, vision-capable model.",
       "permissionTitle": "Screen Recording",
       "permissionDescription": "macOS requires Screen Recording permission to capture your screen.",
-      "relaunchHint": "Screen Recording was granted while WhisperAsh was running. Quit and reopen WhisperAsh to start capturing screenshots."
+      "relaunchHint": "Screen Recording was granted while VoiceNote was running. Quit and reopen VoiceNote to start capturing screenshots."
     },
     "prompt": {
       "title": "Assistant prompt",
@@ -5043,15 +5043,15 @@
       "openNote": "Open note",
       "unknownTool": "Unknown tool: {{name}}",
       "invalidArgs": "Invalid tool arguments for {{name}}",
-      "search_openwhispr_helpName": "Search WhisperAsh help",
-      "read_openwhispr_helpName": "Read WhisperAsh help",
-      "get_openwhispr_contextName": "Read WhisperAsh settings",
+      "search_openwhispr_helpName": "Search VoiceNote help",
+      "read_openwhispr_helpName": "Read VoiceNote help",
+      "get_openwhispr_contextName": "Read VoiceNote settings",
       "load_skillName": "Load skill",
       "propose_skillName": "Propose skill",
       "update_skillName": "Update skill",
-      "search_openwhispr_helpStatus": "Searching WhisperAsh help...",
-      "read_openwhispr_helpStatus": "Reading WhisperAsh help...",
-      "get_openwhispr_contextStatus": "Reading WhisperAsh settings...",
+      "search_openwhispr_helpStatus": "Searching VoiceNote help...",
+      "read_openwhispr_helpStatus": "Reading VoiceNote help...",
+      "get_openwhispr_contextStatus": "Reading VoiceNote settings...",
       "ask_userName": "Question",
       "ask_userStatus": "Asking you...",
       "request_connectionName": "Connection",
@@ -5216,7 +5216,7 @@
       "disconnectConfirm": "Disconnect {{email}}?",
       "disconnectDescription": "Meeting notes will no longer be recorded from this calendar.",
       "systemAudioRequired": "System Audio Permission Required",
-      "systemAudioDescription": "To transcribe meetings, WhisperAsh needs the System Audio permission to capture other participants' audio. We never record your screen. You'll be taken to System Settings to enable it.",
+      "systemAudioDescription": "To transcribe meetings, VoiceNote needs the System Audio permission to capture other participants' audio. We never record your screen. You'll be taken to System Settings to enable it.",
       "openSettings": "Open System Settings",
       "connectFailed": "Connection Failed",
       "connectFailedDescription": "Something went wrong while connecting Google Calendar. Please try again."
@@ -5244,10 +5244,10 @@
       "disconnectConfirm": "Disconnect Apple Calendar?",
       "disconnectDescription": "Meeting notes will no longer be recorded from your Apple Calendar.",
       "permissionDenied": "Calendar Access Required",
-      "permissionDeniedDescription": "WhisperAsh needs calendar access to detect meetings. Enable WhisperAsh in System Settings under Privacy & Security → Calendars.",
+      "permissionDeniedDescription": "VoiceNote needs calendar access to detect meetings. Enable VoiceNote in System Settings under Privacy & Security → Calendars.",
       "openSettings": "Open System Settings",
       "connectFailed": "Connection Failed",
-      "connectFailedDescription": "Something went wrong while connecting to Calendar.app. Please restart WhisperAsh and try again."
+      "connectFailedDescription": "Something went wrong while connecting to Calendar.app. Please restart VoiceNote and try again."
     },
     "api": {
       "description": "Manage API keys for programmatic access",
@@ -5257,13 +5257,13 @@
     },
     "mcp": {
       "description": "Chat, search, and work with your notes inside Claude, ChatGPT, and Cursor.",
-      "step1": "In your AI tool, add WhisperAsh MCP using the public URL",
-      "proRequired": "Upgrade to a paid plan to connect WhisperAsh to Claude, ChatGPT, and Cursor.",
+      "step1": "In your AI tool, add VoiceNote MCP using the public URL",
+      "proRequired": "Upgrade to a paid plan to connect VoiceNote to Claude, ChatGPT, and Cursor.",
       "worksWith": "Works with",
       "copyUrl": "Copy MCP URL",
       "copied": "Copied",
       "oauthTitle": "Sign in with OAuth",
-      "oauthDescription": "In a client that supports OAuth, add the server URL, then sign in to WhisperAsh and approve access. No API key needed.",
+      "oauthDescription": "In a client that supports OAuth, add the server URL, then sign in to VoiceNote and approve access. No API key needed.",
       "apiKeyTitle": "Use an API key",
       "apiKeyDescription": "For clients that accept request headers, create a personal API key with the permissions you need and use the header below."
     },
@@ -5274,7 +5274,7 @@
       "local": {
         "label": "Local",
         "freeBadge": "Free",
-        "description": "Read your local notes directly. No login or API key — works while WhisperAsh is running."
+        "description": "Read your local notes directly. No login or API key — works while VoiceNote is running."
       },
       "cloud": {
         "label": "Cloud",
@@ -5294,7 +5294,7 @@
       "upgrade": "Upgrade"
     },
     "notABot": {
-      "description": "WhisperAsh captures audio directly from your system — it never joins your meetings as a participant. Just connect your calendar and take notes as normal."
+      "description": "VoiceNote captures audio directly from your system — it never joins your meetings as a participant. Just connect your calendar and take notes as normal."
     },
     "nav": {
       "label": "Integration sections",
@@ -5347,7 +5347,7 @@
         "reconnect_needed": "Slack needs to be reconnected in Settings.",
         "connection_changed": "The Slack connection changed before sending, so nothing was sent.",
         "rate_limited": "Slack is busy. Try again shortly.",
-        "missing_scope": "WhisperAsh doesn't have permission to post there. Reconnect Slack in Settings.",
+        "missing_scope": "VoiceNote doesn't have permission to post there. Reconnect Slack in Settings.",
         "msg_too_long": "The message is too long for Slack (12,000 characters at most, once formatted).",
         "no_text": "The message is empty.",
         "network": "Slack couldn't be reached. Nothing was sent.",
@@ -5366,9 +5366,9 @@
           "connection_changed": "The GitHub connection changed before posting, so nothing was posted.",
           "credential_save_failed": "The GitHub login couldn't be saved on this computer. Nothing was posted. Try again.",
           "generic": "Something went wrong. Nothing was posted to GitHub.",
-          "not_installed": "The WhisperAsh GitHub App isn't installed on this repository. Add it in Settings. Nothing was posted.",
-          "repo_unlisted": "Couldn't confirm the WhisperAsh GitHub App is installed on this repository. Check the repository name. Nothing was posted.",
-          "no_repositories": "No repositories are chosen for the WhisperAsh GitHub App yet. Choose them in Settings. Nothing was posted.",
+          "not_installed": "The VoiceNote GitHub App isn't installed on this repository. Add it in Settings. Nothing was posted.",
+          "repo_unlisted": "Couldn't confirm the VoiceNote GitHub App is installed on this repository. Check the repository name. Nothing was posted.",
+          "no_repositories": "No repositories are chosen for the VoiceNote GitHub App yet. Choose them in Settings. Nothing was posted.",
           "forbidden": "You don't have permission to do this in the repository. Nothing was posted.",
           "not_found": "The issue or pull request couldn't be found. Nothing was posted.",
           "issues_disabled": "Issues are turned off in this repository. Nothing was posted.",
@@ -5413,7 +5413,7 @@
           "wrong_workspace": "That issue is in another Linear workspace. Nothing was sent.",
           "invalid_reference": "That isn't a Linear issue. Nothing was sent.",
           "refused": "Linear refused the request. Nothing was sent.",
-          "unknown_action": "WhisperAsh can't do that in Linear. Nothing was sent.",
+          "unknown_action": "VoiceNote can't do that in Linear. Nothing was sent.",
           "generic": "Something went wrong. Nothing was sent to Linear."
         }
       },
@@ -5526,19 +5526,19 @@
         "oauth_denied": "Slack wasn't connected because access wasn't allowed.",
         "oauth_timeout": "Connecting took too long. Try again.",
         "oauth_state_mismatch": "That sign-in link was out of date. Try again.",
-        "ports_busy": "Another app is using the ports WhisperAsh needs to connect. Close it and try again.",
+        "ports_busy": "Another app is using the ports VoiceNote needs to connect. Close it and try again.",
         "token_exchange_failed": "Slack didn't finish connecting. Try again.",
         "not_configured": "Slack isn't available in this build.",
         "connection_changed": "Your account or Slack connection changed while connecting. Try again.",
-        "signed_out": "Sign in to WhisperAsh to connect Slack.",
+        "signed_out": "Sign in to VoiceNote to connect Slack.",
         "policy_blocked": "Connectors are turned off by your organization.",
         "policy_unavailable": "Couldn't check your organization's settings. Try again."
       },
       "browser": {
         "connectedTitle": "Slack is connected",
-        "connectedBody": "You can close this tab and return to WhisperAsh.",
+        "connectedBody": "You can close this tab and return to VoiceNote.",
         "failedTitle": "Slack wasn't connected",
-        "failedBody": "Return to WhisperAsh to try again."
+        "failedBody": "Return to VoiceNote to try again."
       },
       "pickDestination": "Which “{{destination}}” did you mean?"
     },
@@ -5554,7 +5554,7 @@
       "connectedAs_unknown": "Connected as {{account}}",
       "needsReconnect": "GitHub needs to be reconnected.",
       "reviewOnGithub": "Review on GitHub",
-      "disconnectedHint": "Disconnected from this computer. GitHub keeps WhisperAsh's authorization until you remove it there.",
+      "disconnectedHint": "Disconnected from this computer. GitHub keeps VoiceNote's authorization until you remove it there.",
       "errors": {
         "connect_failed": "Couldn't connect GitHub. Try again.",
         "disconnect_failed": "Couldn't disconnect GitHub. Try again.",
@@ -5562,7 +5562,7 @@
         "token_exchange_failed": "GitHub didn't finish connecting. Try again.",
         "not_configured": "GitHub isn't available in this build.",
         "connection_changed": "Your account or GitHub connection changed while connecting. Try again.",
-        "signed_out": "Sign in to WhisperAsh to connect GitHub.",
+        "signed_out": "Sign in to VoiceNote to connect GitHub.",
         "policy_blocked": "Connectors are turned off by your organization.",
         "policy_unavailable": "Couldn't check your organization's settings. Try again.",
         "code_expired": "The code expired. Try again.",
@@ -5588,32 +5588,32 @@
       "connect": "Connect",
       "reconnect": "Reconnect",
       "disconnect": "Disconnect",
-      "connecting": "Finish connecting in your browser… If Google says access is blocked, your organization's Google admin needs to allow WhisperAsh.",
+      "connecting": "Finish connecting in your browser… If Google says access is blocked, your organization's Google admin needs to allow VoiceNote.",
       "connectedAs": "Connected as {{account}}",
       "needsReconnect": "Gmail needs to be reconnected.",
-      "grantKept": "Disconnected. Google Calendar uses the same Google permission, so WhisperAsh stays listed in your Google Account until you disconnect Google Calendar too.",
+      "grantKept": "Disconnected. Google Calendar uses the same Google permission, so VoiceNote stays listed in your Google Account until you disconnect Google Calendar too.",
       "errors": {
         "connect_failed": "Couldn't connect Gmail. Try again.",
         "disconnect_failed": "Couldn't disconnect Gmail. Try again.",
         "oauth_denied": "Gmail wasn't connected because access wasn't allowed.",
-        "oauth_timeout": "Connecting took too long. If Google said access is blocked, ask your organization's Google admin to allow WhisperAsh. Otherwise, try again.",
+        "oauth_timeout": "Connecting took too long. If Google said access is blocked, ask your organization's Google admin to allow VoiceNote. Otherwise, try again.",
         "oauth_state_mismatch": "That sign-in link was out of date. Try again.",
-        "ports_busy": "Another app is using the ports WhisperAsh needs to connect. Close it and try again.",
+        "ports_busy": "Another app is using the ports VoiceNote needs to connect. Close it and try again.",
         "token_exchange_failed": "Google didn't finish connecting. Try again.",
         "not_configured": "Gmail isn't available in this build.",
         "connection_changed": "Your account or Gmail connection changed while connecting. Try again.",
-        "signed_out": "Sign in to WhisperAsh to connect Gmail.",
+        "signed_out": "Sign in to VoiceNote to connect Gmail.",
         "policy_blocked": "Connectors are turned off by your organization.",
         "policy_unavailable": "Couldn't check your organization's settings. Try again.",
         "permission_not_granted": "Gmail wasn't connected because permission to send email wasn't granted. Connect again and leave that permission ticked.",
         "email_not_verified": "Google hasn't verified this account's email address, so Gmail wasn't connected.",
-        "domain_policy": "Your organization's Google admin blocked this app. Ask them to allow WhisperAsh."
+        "domain_policy": "Your organization's Google admin blocked this app. Ask them to allow VoiceNote."
       },
       "browser": {
         "connectedTitle": "Gmail is connected",
-        "connectedBody": "You can close this tab and return to WhisperAsh.",
+        "connectedBody": "You can close this tab and return to VoiceNote.",
         "failedTitle": "Gmail wasn't connected",
-        "failedBody": "Return to WhisperAsh to try again."
+        "failedBody": "Return to VoiceNote to try again."
       }
     },
     "linear": {
@@ -5631,20 +5631,20 @@
         "oauth_denied": "Linear wasn't connected because access wasn't allowed.",
         "oauth_timeout": "Connecting took too long. Try again.",
         "oauth_state_mismatch": "That sign-in link was out of date. Try again.",
-        "ports_busy": "Another app is using the ports WhisperAsh needs to connect. Close it and try again.",
+        "ports_busy": "Another app is using the ports VoiceNote needs to connect. Close it and try again.",
         "token_exchange_failed": "Linear didn't finish connecting. Try again.",
         "not_configured": "Linear isn't available in this build.",
         "connection_changed": "Your account or Linear connection changed while connecting. Try again.",
-        "signed_out": "Sign in to WhisperAsh to connect Linear.",
+        "signed_out": "Sign in to VoiceNote to connect Linear.",
         "policy_blocked": "Connectors are turned off by your organization.",
         "policy_unavailable": "Couldn't check your organization's settings. Try again.",
         "permission_not_granted": "Linear wasn't connected because not every permission was granted. Connect again and allow all of them."
       },
       "browser": {
         "connectedTitle": "Linear is connected",
-        "connectedBody": "You can close this tab and return to WhisperAsh.",
+        "connectedBody": "You can close this tab and return to VoiceNote.",
         "failedTitle": "Linear wasn't connected",
-        "failedBody": "Return to WhisperAsh to try again."
+        "failedBody": "Return to VoiceNote to try again."
       },
       "notes": {
         "priority": {
@@ -5728,8 +5728,8 @@
           "connection_changed": "The GitHub connection changed.",
           "credential_save_failed": "Couldn't save the GitHub login on this computer.",
           "generic": "That didn't work on GitHub.",
-          "not_installed": "The WhisperAsh GitHub App isn't installed there.",
-          "repo_unlisted": "Couldn't confirm the WhisperAsh GitHub App is installed there.",
+          "not_installed": "The VoiceNote GitHub App isn't installed there.",
+          "repo_unlisted": "Couldn't confirm the VoiceNote GitHub App is installed there.",
           "no_repositories": "No GitHub repositories chosen yet.",
           "forbidden": "No permission in that repository.",
           "not_found": "Couldn't find that issue or pull request.",
@@ -5832,7 +5832,7 @@
       "more": "More for {{name}}",
       "files": "Files",
       "copyFile": "Copy {{path}}",
-      "neverRun": "WhisperAsh never runs scripts",
+      "neverRun": "VoiceNote never runs scripts",
       "uninstall": "Uninstall",
       "uninstallConfirm": "Uninstall {{name}}? It's removed from this computer.",
       "problem": "This skill can't be used until it's fixed: {{reason}}",
@@ -5854,7 +5854,7 @@
       "revealFailed": "Couldn't find the skill's folder",
       "writeFailed": "Couldn't save the skill",
       "writeFailedNoSpace": "Your disk is full.",
-      "writeFailedPermission": "WhisperAsh can't write to its skills folder.",
+      "writeFailedPermission": "VoiceNote can't write to its skills folder.",
       "loadFailed": "Couldn't read your skills"
     },
     "manage": {
@@ -5940,7 +5940,7 @@
       "reservedWord": "Names with \"claude\" or \"anthropic\" can't be uploaded to Claude",
       "longBody": "The instructions are over 500 lines, which can slow the assistant down",
       "longDescription": "The description is over 300 characters; shorter ones are picked more reliably",
-      "unknownKeys": "It has extra details at the top that WhisperAsh keeps but doesn't use"
+      "unknownKeys": "It has extra details at the top that VoiceNote keeps but doesn't use"
     },
     "recommended": {
       "action-items-to-linear": {
@@ -6064,7 +6064,7 @@
         "invitationActions": "Invitation actions",
         "resendSent": "Invitation sent",
         "resendThrottled": "Invitation sent recently. Try again in a minute.",
-        "syncPrompt": "Sharing keeps a copy of this note in your WhisperAsh cloud. Only you can see it until you choose who to share it with.",
+        "syncPrompt": "Sharing keeps a copy of this note in your VoiceNote cloud. Only you can see it until you choose who to share it with.",
         "syncAndShare": "Sync note",
         "visibility": {
           "label": "Visibility",
@@ -6126,7 +6126,7 @@
   },
   "permissionsGate": {
     "title": "Permissions Required",
-    "description": "WhisperAsh needs a few permissions to work on this computer.",
+    "description": "VoiceNote needs a few permissions to work on this computer.",
     "continue": "Continue"
   },
   "embeddedChat": {
@@ -6324,20 +6324,20 @@
       }
     },
     "setup": {
-      "introTitle": "Make WhisperAsh\ntype the way you talk",
+      "introTitle": "Make VoiceNote\ntype the way you talk",
       "introDescription": "Set your tone and style across different apps.",
       "personalize": "Let's Personalize",
-      "cleanupOffTitle": "Teach WhisperAsh\nyour voice",
+      "cleanupOffTitle": "Teach VoiceNote\nyour voice",
       "cleanupOffDescription": "Turn on AI cleanup, then set your tone and style across different apps.",
       "stepDescription": "Pick the example that sounds most like you.",
       "progress": "Step {{current}} of {{total}}",
       "finish": "Finish"
     },
     "banner": {
-      "title": "Teach WhisperAsh how you write",
+      "title": "Teach VoiceNote how you write",
       "description": "Set your preferred tone for work, friends, and everything in between.",
       "start": "Start Now",
-      "cleanupOffTitle": "Teach WhisperAsh your voice",
+      "cleanupOffTitle": "Teach VoiceNote your voice",
       "cleanupOffDescription": "Turn on AI cleanup and pick a tone for messages, email, and more.",
       "notNow": "Not now",
       "decoration": "Your words should sound like you. Whatever you're writing, whoever it's for."
@@ -6430,7 +6430,7 @@
         "timeout": "The audio provider didn't respond in time. Check your network or VPN.",
         "credentialMissing": "A credential this connection needs isn't provisioned on this device.",
         "configChanged": "Your organization changed this audio configuration. Reopen setup and try again.",
-        "protocolFailed": "The audio provider answered in a format WhisperAsh doesn't support. Check the deployment and protocol.",
+        "protocolFailed": "The audio provider answered in a format VoiceNote doesn't support. Check the deployment and protocol.",
         "networkFailed": "The audio provider couldn't be reached. Check your network, VPN and DNS.",
         "secureStorageUnavailable": "This device has no secure credential storage. On Linux, install and unlock a keyring (such as GNOME Keyring or KWallet), then try again."
       },
@@ -6442,7 +6442,7 @@
         "rateLimited": "Too many test requests. Wait a few minutes and try again."
       },
       "bootstrapNotProtected": "The bootstrap file must be owned by you and readable only by you. Ask IT to redeliver it.",
-      "bootstrapUnreadable": "WhisperAsh can't read the bootstrap file. Ask IT to make it readable by your account.",
+      "bootstrapUnreadable": "VoiceNote can't read the bootstrap file. Ask IT to make it readable by your account.",
       "bootstrapMismatch": "The bootstrap file doesn't match your account, this workspace or its configured credentials.",
       "testLinkOtherWorkspace": "This test link is for a different workspace. Switch to that workspace and open the link again."
     }

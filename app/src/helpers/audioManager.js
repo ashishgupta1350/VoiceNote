@@ -1646,7 +1646,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       });
       return !!(await starting)?.success;
     })().catch((error) => {
-      logger.warn("WhisperAsh: Gemini Live did not start", { error: error?.message }, "transcription");
+      logger.warn("VoiceNote: Gemini Live did not start", { error: error?.message }, "transcription");
       return false;
     });
   }
@@ -1680,7 +1680,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       !!result?.success && result.complete === true && result.audioBytesSent === live.bytes;
     if (!complete) {
       logger.warn(
-        "WhisperAsh: Gemini Live transcript incomplete; using the recording",
+        "VoiceNote: Gemini Live transcript incomplete; using the recording",
         { captured: live.bytes, received: result?.audioBytesSent ?? 0, final: !!result?.complete },
         "transcription"
       );
@@ -2340,7 +2340,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           totalAfterReleaseMs: stopAt ? Math.round(now - stopAt) : null,
           chars: (result.text || "").length,
         };
-        logger.info("WhisperAsh timing", timing, "performance");
+        logger.info("VoiceNote timing", timing, "performance");
         try {
           bridge.recordTiming(timing);
         } catch {
@@ -2855,7 +2855,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       }
       if (!shouldContinue()) return;
       if (recording && await window.electronAPI.accountChangedSince?.(recording.occurredAt)) {
-        throw new Error("The last dictation belongs to a different WhisperAsh account.");
+        throw new Error("The last dictation belongs to a different VoiceNote account.");
       }
       if (!shouldContinue()) return;
 
@@ -3397,7 +3397,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         return result;
       } catch (error) {
         if (error?.name === "AbortError" || error?.selectionEditFatal) throw error;
-        logger.warn("WhisperAsh: Gemini cleanup failed; using Groq", { error: error?.message }, "reasoning");
+        logger.warn("VoiceNote: Gemini cleanup failed; using Groq", { error: error?.message }, "reasoning");
         return await this.processWithReasoningModel(text, whisperAshFallback.model, agentName, whisperAshFallback.config);
       }
     }
@@ -3904,7 +3904,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       logger.logReasoning("WHISPERASH_ROMAN_FIX", { model, changed: fixed !== text });
       return hasTextContent(fixed) ? fixed.trim() : text;
     } catch (error) {
-      logger.warn("WhisperAsh Roman fix failed", { error: error.message }, "notes");
+      logger.warn("VoiceNote Roman fix failed", { error: error.message }, "notes");
       return text;
     }
   }
@@ -3998,7 +3998,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       !blockedAgentCommand &&
       isShortCleanUtterance(normalizedText, getHindiScriptPreference())
     ) {
-      logger.logReasoning("REASONING_SKIPPED", { reason: "WhisperAsh short utterance" });
+      logger.logReasoning("REASONING_SKIPPED", { reason: "VoiceNote short utterance" });
       this._noteCleanupRoute(settings, { kind: "skip", cleanupReachable });
       return normalizedText;
     }
@@ -5067,7 +5067,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           const check = checkTranscript(rawText, durationSeconds, sentDictionaryPrompt || "");
           if (check.broken) {
             logger.warn(
-              "WhisperAsh: Whisper transcript looks incomplete; re-transcribing",
+              "VoiceNote: Whisper transcript looks incomplete; re-transcribing",
               { reason: check.reason, words: wordCount(rawText), durationSeconds },
               "transcription"
             );
@@ -5082,7 +5082,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
             );
             const picked = pickMoreComplete(rawText, retryText, durationSeconds);
             logger.info(
-              "WhisperAsh: re-transcription result",
+              "VoiceNote: re-transcription result",
               { reason: check.reason, before: wordCount(rawText), after: wordCount(retryText || ""), usedRetry: picked !== rawText },
               "transcription"
             );
@@ -5237,7 +5237,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       const rawText = (result?.text || "").trim();
       return rawText && !wasCancelled() ? rawText : null;
     } catch (error) {
-      logger.warn("WhisperAsh: Gemini transcription failed; using Groq", { error: error?.message }, "transcription");
+      logger.warn("VoiceNote: Gemini transcription failed; using Groq", { error: error?.message }, "transcription");
       return null;
     }
   }
@@ -5305,13 +5305,13 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       });
       if (!response.ok) {
         if ([401, 403, 429].includes(response.status) || response.status >= 500) health.down = true;
-        logger.warn("WhisperAsh: Groq piece request failed", { status: response.status }, "transcription");
+        logger.warn("VoiceNote: Groq piece request failed", { status: response.status }, "transcription");
         return null;
       }
       const json = await response.json();
       return (json?.text || "").trim();
     } catch (error) {
-      logger.warn("WhisperAsh: Groq piece request failed", { error: error?.message }, "transcription");
+      logger.warn("VoiceNote: Groq piece request failed", { error: error?.message }, "transcription");
       return null;
     } finally {
       clearTimeout(timer);
@@ -5328,7 +5328,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       const viaGemini = await this._geminiRawText(audioBlob, language, wasCancelled);
       if (viaGemini) return viaGemini;
     } catch (error) {
-      logger.warn("WhisperAsh: Gemini re-transcription failed", { error: error?.message }, "transcription");
+      logger.warn("VoiceNote: Gemini re-transcription failed", { error: error?.message }, "transcription");
     }
     return redo || null;
   }
@@ -5381,7 +5381,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       const pcm = (await offline.startRendering()).getChannelData(0);
       const pieces = splitAtPauses(pcm, rate);
       logger.info(
-        "WhisperAsh: long recording split into pieces",
+        "VoiceNote: long recording split into pieces",
         { seconds: Math.round(decoded.duration), pieces: pieces.length },
         "transcription"
       );
@@ -5416,7 +5416,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
               timeoutMs,
             });
             logger.warn(
-              "WhisperAsh: piece re-done without the script example",
+              "VoiceNote: piece re-done without the script example",
               { piece: index + 1, reason: text === null ? "request_failed" : check.reason },
               "transcription"
             );
@@ -5429,7 +5429,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       if (wasCancelled()) return null;
       return joinPieces(texts) || null;
     } catch (error) {
-      logger.warn("WhisperAsh: splitting into pieces failed", { error: error?.message }, "transcription");
+      logger.warn("VoiceNote: splitting into pieces failed", { error: error?.message }, "transcription");
       return null;
     } finally {
       ctx.close().catch(() => {});
@@ -5442,7 +5442,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       const opus = await window.electronAPI?.compressWav?.(wavBuffer);
       if (opus?.byteLength) return new Blob([opus], { type: "audio/ogg" });
     } catch (error) {
-      logger.warn("WhisperAsh: compressing a piece failed; sending WAV", { error: error?.message }, "transcription");
+      logger.warn("VoiceNote: compressing a piece failed; sending WAV", { error: error?.message }, "transcription");
     }
     return new Blob([wavBuffer], { type: "audio/wav" });
   }

@@ -37,13 +37,13 @@ class NotePromptsTest {
     }
 
     @Test fun promptCarriesHinglishRuleDictionaryAndKeepStyle() {
-        val p = NotePrompts.system(false, "auto", "roman", listOf("WhisperAsh"))
+        val p = NotePrompts.system(false, "auto", "roman", listOf("VoiceNote"))
         assertTrue(p.contains("Title: <2 to 6 words>"))
         assertTrue(p.contains("\"- [ ] \""))
         assertTrue(p.contains("Never summarise"))
         assertFalse(p.contains("Action items:"))
         assertTrue(p.contains("Roman (Latin) letters"))
-        assertTrue(p.endsWith("WhisperAsh"))
+        assertTrue(p.endsWith("VoiceNote"))
         val a = NotePrompts.system(true, "en", "roman", emptyList())
         assertTrue(a.contains("Write only the new content"))
         assertFalse(a.contains("Title: <2 to 6 words>"))

@@ -49,6 +49,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,7 +59,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +90,7 @@ import com.whisperash.android.ui.AiLabel
 import com.whisperash.android.ui.AudioChip
 import com.whisperash.android.ui.Btn
 import com.whisperash.android.ui.BtnKind
+import com.whisperash.android.ui.CenteredScrollColumn
 import com.whisperash.android.ui.Chip
 import com.whisperash.android.ui.G
 import com.whisperash.android.ui.GlassCard
@@ -122,6 +127,12 @@ val FolderColors = listOf(
 )
 fun folderColor(key: String?): Color = FolderColors.firstOrNull { it.first == key }?.second ?: Color(0xFFBAC3CB)
 
+/** Keeps the side-menu choice when the screen is recreated (turning the phone). */
+private val NoteViewSaver = Saver<NoteView, String>(
+    save = { v -> when (v) { NoteView.All -> "all"; NoteView.Favourites -> "fav"; NoteView.Bin -> "bin"; is NoteView.InFolder -> "f:" + v.id } },
+    restore = { s -> when { s == "fav" -> NoteView.Favourites; s == "bin" -> NoteView.Bin; s.startsWith("f:") -> NoteView.InFolder(s.drop(2)); else -> NoteView.All } },
+)
+
 private fun viewTitle(view: NoteView, folders: List<Folder>) = when (view) {
     NoteView.All -> "All notes"
     NoteView.Favourites -> "Favourites"
@@ -131,7 +142,7 @@ private fun viewTitle(view: NoteView, folders: List<Folder>) = when (view) {
 
 /**
  * The Notes tab, modelled on Samsung Notes: side menu with All notes / Favourites / folders / Recycle bin,
- * Grid / List / Simple list, sort and date groups, multi-select, lockable notes, voice parts kept in the note.
+ * Grid / List / Simple list, sort and date groups, multi-select, lockable notes, voice parts written into the note (text only; the recording is not kept).
  * Notes are written the way they were said (paragraphs, lists, checklists).
  * [start] = "speak" / "type" / "checklist" / "list" when Home or the widget opened the tab for that.
  */
@@ -147,13 +158,19 @@ fun NotesTab(
     canLock: () -> Boolean = { false },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var view by remember { mutableStateOf<NoteView>(NoteView.All) }
-    var openId by remember { mutableStateOf<String?>(null) }
-    var editFirst by remember { mutableStateOf(false) }
-    var recordInto by remember { mutableStateOf<String?>(null) }   // "new" or a note id
+    // Saveable: turning the phone recreates the screen, and the open note / folder stay where they were.
+    var view by rememberSaveable(stateSaver = NoteViewSaver) { mutableStateOf<NoteView>(NoteView.All) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editFirst by rememberSaveable { mutableStateOf(false) }
+    // The recording belongs to the app (NoteRecording), so it keeps going when the screen is recreated.
+    val recording by NoteRecording.active.collectAsState()
+    val toOpen by NoteRecording.toOpen.collectAsState()
+    val recordError by NoteRecording.error.collectAsState()
     var unlocked by remember { mutableStateOf(setOf<String>()) }
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
+    LaunchedEffect(toOpen) { toOpen?.let { editFirst = false; openId = it; NoteRecording.opened() } }
+    LaunchedEffect(recordError) { recordError?.let { message = it; NoteRecording.errorShown() } }
 
     fun ready(): Boolean {
         if (!hasMic()) { askMic(); return false }
@@ -165,7 +182,17 @@ fun NotesTab(
         val n = app.db.saveNote(Note(UUID.randomUUID().toString(), "", body, "", null, false, now, now, folderId = (view as? NoteView.InFolder)?.id))
         editFirst = true; openId = n.id; refresh++
     }
-    fun startVoice(into: String?) { message = ""; if (ready()) recordInto = into ?: "new" }
+    fun startVoice(into: String?) {
+        message = ""
+        if (!ready()) return
+        try {
+            NoteRecording.start(into ?: NoteRecording.NEW, (view as? NoteView.InFolder)?.id) { MicRecorder(app.cacheDir, maxMs = 15 * 60 * 1000L) }
+        } catch (e: Exception) {
+            message = e.message ?: "Microphone unavailable"; return
+        }
+        app.scope.launch { app.groq.warmUp() }
+        NoteRecording.watchCap(app.scope) { a, rec -> deliverVoiceNote(app, a, rec) }   // the 15-minute cap
+    }
     fun open(n: Note) {
         if (n.locked && n.id !in unlocked) unlock("Unlock “${n.title.ifBlank { "note" }}”") { unlocked = unlocked + n.id; editFirst = false; openId = n.id }
         else { editFirst = false; openId = n.id }
@@ -181,29 +208,10 @@ fun NotesTab(
         onStartHandled()
     }
 
-    val into = recordInto
+    val rec = recording
     val id = openId
     when {
-        into != null -> RecordingPanel(app, appending = into != "new",
-            onCancel = { recordInto = null },
-            onDone = { rec ->
-                recordInto = null
-                val noteId = if (into == "new") {
-                    val now = System.currentTimeMillis()
-                    app.db.saveNote(Note(UUID.randomUUID().toString(), "", "", "", null, false, now, now, folderId = (view as? NoteView.InFolder)?.id)).id
-                } else into
-                editFirst = false; openId = noteId
-                NoteJobs.start(noteId, if (into == "new") "Writing your note…" else "Adding what you said…")
-                app.scope.launch {
-                    val err = try { app.notes.addVoice(noteId, rec); null } catch (e: Exception) {
-                        if (e is NoSpeechException) "Didn't catch any speech. The recording is not kept." else e.message ?: "Something went wrong"
-                    }
-                    NoteJobs.done(noteId, err)
-                    app.sync.requestSync(SyncClient.Reason.CHANGE)
-                    app.sync.dataVersion.value++
-                }
-            },
-            onError = { message = it; recordInto = null })
+        rec != null -> RecordingPanel(app, rec)
         id != null -> NoteEditor(app, context, id, editFirst, version + refresh,
             onBack = { openId = null; refresh++ },
             onAddVoice = { startVoice(id) },
@@ -242,6 +250,9 @@ private fun NotesHome(
     val folders = remember(version, r) { app.db.folders() }
     val folderNames = remember(folders) { folders.associate { it.id to it.name } }
     val notes = remember(all, view, query, sort, folderNames) { NoteQuery.apply(all, view, query, sort, folderNames) }
+    // Voice notes the old recording screen saved twice (see DuplicateNotes); cleaned only when the user taps Clean up.
+    val dupes = remember(all) { DuplicateNotes.find(all, NoteJobs.pending.value.keys) }
+    var dupesHidden by rememberSaveable { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val sections: List<Pair<String?, List<Note>>> = remember(notes, grouped, sort) {
         if (grouped && view != NoteView.Bin) NoteQuery.groups(notes, sort, now).map { it.first to it.second } else listOf(null to notes)
@@ -283,6 +294,18 @@ private fun NotesHome(
                             }
                             if (view == NoteView.Bin && notes.isNotEmpty()) Btn("Empty recycle bin", { sheet = "emptyBin" }, kind = BtnKind.Danger, icon = Ic.trash)
                             if (message.isNotEmpty()) NoteBox(message, Tone.Bad)
+                            if (view == NoteView.All && query.isBlank() && dupes.isNotEmpty() && !dupesHidden) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NoteBox("${counted(dupes.size, "voice note")} ${if (dupes.size == 1) "was" else "were"} saved twice by a bug. " +
+                                    "Move the extra copies to the recycle bin? The copy you edited (or the fuller one) stays.", Tone.Info)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Btn("Clean up", {
+                                        val now = System.currentTimeMillis()
+                                        dupes.flatMap { DuplicateNotes.resolve(it, now) }.forEach { app.db.saveNote(it, edited = false) }
+                                        r++; onChanged()
+                                    }, icon = Ic.check)
+                                    Btn("Not now", { dupesHidden = true }, kind = BtnKind.Glass)
+                                }
+                            }
                         }
                     },
                     onTap = ::tapNote, onLong = ::longNote)
@@ -711,38 +734,26 @@ private fun Marked(mark: String, indent: Int, body: String, style: TextStyle, sh
 // ======================================================================================================
 
 @Composable
-private fun RecordingPanel(app: WhisperAshApp, appending: Boolean, onCancel: () -> Unit, onDone: (Recording) -> Unit, onError: (String) -> Unit) {
-    val recorder = remember { MicRecorder(app.cacheDir, maxMs = 15 * 60 * 1000L) }
-    var started by remember { mutableStateOf(false) }
-    var seconds by remember { mutableLongStateOf(0L) }
+private fun RecordingPanel(app: WhisperAshApp, rec: NoteRecording.Active) {
+    val appending = rec.appending
+    var seconds by remember { mutableLongStateOf((System.currentTimeMillis() - rec.startedAt) / 1000) }
     var level by remember { mutableFloatStateOf(0f) }
-    val scope = rememberCoroutineScope()
-    BackHandler { recorder.cancel(); onCancel() }
-    LaunchedEffect(Unit) {
-        try {
-            recorder.start()
-            started = true
-            app.scope.launch { app.groq.warmUp() }
-        } catch (e: Exception) {
-            onError(e.message ?: "Microphone unavailable"); return@LaunchedEffect
-        }
-        while (recorder.isRunning) {
-            seconds = (System.currentTimeMillis() - recorder.startedAt) / 1000
-            level = level * 0.6f + recorder.level.toFloat() * 0.4f
+    fun done() { app.scope.launch { NoteRecording.finish({ a, r -> deliverVoiceNote(app, a, r) }) } }
+    BackHandler { NoteRecording.cancel() }
+    LaunchedEffect(rec) {
+        while (rec.isRunning) {
+            seconds = (System.currentTimeMillis() - rec.startedAt) / 1000
+            level = level * 0.6f + rec.level.toFloat() * 0.4f
             delay(80)
         }
-        if (started) scope.launch { finish(recorder, onDone, onError) } // hit the 15-minute cap
     }
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = bottomClearance()),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
+    CenteredScrollColumn(Modifier.fillMaxSize().padding(horizontal = Gutter).padding(bottom = bottomClearance())) {
         Text(if (appending) "Adding to your note" else "New voice note", style = G.Body.copy(color = G.Ink2, fontWeight = FontWeight.SemiBold))
         Spacer(Modifier.height(6.dp))
         Text("%d:%02d".format(seconds / 60, seconds % 60), style = G.LargeTitle.copy(fontSize = 52.sp, lineHeight = 56.sp))
         Spacer(Modifier.height(28.dp))
         Box(Modifier.size((168 + 56 * level).dp).clip(CircleShape).background(G.AccentSoft), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(150.dp).glass(CircleShape, SolidColor(G.Accent)).clickable { scope.launch { finish(recorder, onDone, onError) } },
+            Box(Modifier.size(150.dp).glass(CircleShape, SolidColor(G.Accent)).clickable { done() },
                 contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Ic.check, null, Modifier.size(34.dp), tint = Color.White)
@@ -751,19 +762,28 @@ private fun RecordingPanel(app: WhisperAshApp, appending: Boolean, onCancel: () 
             }
         }
         Spacer(Modifier.height(24.dp))
-        Meta("Talk freely: ramble, list things, say what to do. It's written down the way you say it, and the recording is kept in the note.")
+        Meta("Talk freely: ramble, list things, say what to do. It's written down the way you say it. Only the text is kept, not the recording.")
         Spacer(Modifier.height(16.dp))
-        Btn("Cancel", { recorder.cancel(); onCancel() }, kind = BtnKind.Glass, icon = Ic.close)
+        Btn("Cancel", { NoteRecording.cancel() }, kind = BtnKind.Glass, icon = Ic.close)
     }
 }
 
-private suspend fun finish(recorder: MicRecorder, onDone: (Recording) -> Unit, onError: (String) -> Unit) {
-    try {
-        val rec = withContext(Dispatchers.IO) { recorder.stop() }
-        onDone(rec)
-    } catch (e: Exception) {
-        onError(e.message ?: "Recording failed")
+/** Makes (or picks) the note for a finished recording and starts writing it down; returns the note's id. */
+private fun deliverVoiceNote(app: WhisperAshApp, a: NoteRecording.Active, rec: Recording): String {
+    val noteId = if (!a.appending) {
+        val now = System.currentTimeMillis()
+        app.db.saveNote(Note(UUID.randomUUID().toString(), "", "", "", null, false, now, now, folderId = a.folderId)).id
+    } else a.into
+    NoteJobs.start(noteId, if (!a.appending) "Writing your note…" else "Adding what you said…")
+    app.scope.launch {
+        val err = try { app.notes.addVoice(noteId, rec); null } catch (e: Exception) {
+            if (e is NoSpeechException) "Didn't catch any speech. The recording is not kept." else e.message ?: "Something went wrong"
+        }
+        NoteJobs.done(noteId, err)
+        app.sync.requestSync(SyncClient.Reason.CHANGE)
+        app.sync.dataVersion.value++
     }
+    return noteId
 }
 
 // ======================================================================================================
@@ -804,7 +824,7 @@ private fun NoteEditor(
     if (note == null) { LaunchedEffect(id) { onBack() }; return }
     var title by remember(id, reload, working == null) { mutableStateOf(note.title) }
     var body by remember(id, reload, working == null) { mutableStateOf(TextFieldValue(note.body)) }
-    var editing by remember(id) { mutableStateOf(editFirst) }
+    var editing by rememberSaveable(id) { mutableStateOf(editFirst) }
     val history = remember(id) { EditHistory(note.title to note.body) }
     var hv by remember { mutableIntStateOf(0) }   // recompose for undo/redo buttons
     var sheet by remember { mutableStateOf<String?>(null) }   // "more", "ai", "move"
@@ -845,6 +865,9 @@ private fun NoteEditor(
     }
     // Auto-save shortly after typing stops.
     LaunchedEffect(title, body.text) { if (working == null) { delay(700); save() } }
+    // Typing that the 700 ms auto-save has not caught yet is kept when the screen goes (turning the phone, leaving).
+    val saveOnLeave = rememberUpdatedState { if (working == null) save() }
+    DisposableEffect(id) { onDispose { saveOnLeave.value() } }
     BackHandler { if (sheet != null) sheet = null else if (editing) { save(); editing = false } else leave() }
 
     Box(Modifier.fillMaxSize()) {
@@ -886,7 +909,7 @@ private fun NoteEditor(
                     GlassCard(fill = G.TintTeal, padding = PaddingValues(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Spinner(); Spacer(Modifier.width(12.dp))
-                            Column { AiLabel("WhisperAsh"); Text(working, style = G.ItemTitle) }
+                            Column { AiLabel("VoiceNote"); Text(working, style = G.ItemTitle) }
                         }
                     }
                 }

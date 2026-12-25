@@ -531,7 +531,7 @@ class MeetingRecorderService : Service() {
             val elapsed = r?.recordedMs ?: 0
             b.setContentTitle(if (paused) "${kind.label.replaceFirstChar { it.uppercase() }} paused" else "Recording ${kind.label}")
             if (paused) b.setContentText("Paused at ${MeetingText.clock(elapsed)}").setUsesChronometer(false).setShowWhen(false)
-            else b.setContentText("WhisperAsh is recording").setUsesChronometer(true).setShowWhen(true)
+            else b.setContentText("VoiceNote is recording").setUsesChronometer(true).setShowWhen(true)
                 .setWhen(System.currentTimeMillis() - elapsed)
             b.addAction(0, if (paused) "Resume" else "Pause", action(if (paused) ACTION_RESUME else ACTION_PAUSE, 1))
             b.addAction(0, "Stop", action(ACTION_STOP, 2))

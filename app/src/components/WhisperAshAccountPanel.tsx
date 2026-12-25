@@ -141,7 +141,7 @@ export default function WhisperAshAccountPanel() {
     };
   }, [bridge]);
 
-  if (!bridge) return <div className="text-sm">WhisperAsh bridge not available.</div>;
+  if (!bridge) return <div className="text-sm">VoiceNote bridge not available.</div>;
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string; state: WhisperAshState }>, okText: string) => {
     setBusy(true);
@@ -168,7 +168,7 @@ export default function WhisperAshAccountPanel() {
   return (
     <div className="space-y-5">
       <SectionHeader
-        title="WhisperAsh account"
+        title="VoiceNote account"
         description="Sign in with your email and password: dictation then works with no API keys (a daily word allowance), and your history, personal dictionary and settings sync across your PCs and phone."
       />
       <SettingsPanel>
@@ -199,7 +199,7 @@ export default function WhisperAshAccountPanel() {
             <SettingsPanelRow>
               <SettingsRow
                 label="Forgot password"
-                description="Send a reset request. The WhisperAsh admin will reset your password and send you a temporary one; sign in with it, then change it here."
+                description="Send a reset request. The VoiceNote admin will reset your password and send you a temporary one; sign in with it, then change it here."
               >
                 <Input className="w-80 h-8 text-xs" value={email} placeholder="Email" onChange={(e) => setEmail(e.target.value)} />
               </SettingsRow>
@@ -289,7 +289,7 @@ export default function WhisperAshAccountPanel() {
               </Button>
               {showAdvanced ? (
                 <div className="space-y-2">
-                  <SettingsRow label="Server URL" description="Only change this if you run your own WhisperAsh server (it is open source).">
+                  <SettingsRow label="Server URL" description="Only change this if you run your own VoiceNote server (it is open source).">
                     <Input
                       className="w-80 h-8 text-xs"
                       value={serverUrl}
@@ -323,7 +323,7 @@ export default function WhisperAshAccountPanel() {
             label="Engine"
             description={
               account
-                ? "Your WhisperAsh account runs on Groq. To use Gemini, choose My own keys under Speech engine."
+                ? "Your VoiceNote account runs on Groq. To use Gemini, choose My own keys under Speech engine."
                 : engine === "gemini"
                   ? geminiSaved
                     ? "Gemini, with Groq and Deepgram as fallbacks"
@@ -401,7 +401,7 @@ export default function WhisperAshAccountPanel() {
 
       <SectionHeader
         title="Speech engine"
-        description="WhisperAsh account: no keys needed, a daily word allowance. My own keys: this PC calls Groq (and Gemini) directly with your keys, no WhisperAsh limit."
+        description="VoiceNote account: no keys needed, a daily word allowance. My own keys: this PC calls Groq (and Gemini) directly with your keys, no VoiceNote limit."
       />
       <SettingsPanel>
         <SettingsPanelRow>
@@ -410,8 +410,8 @@ export default function WhisperAshAccountPanel() {
             description={
               account
                 ? state?.signedIn
-                  ? "WhisperAsh account"
-                  : "WhisperAsh account: sign in above to start dictating"
+                  ? "VoiceNote account"
+                  : "VoiceNote account: sign in above to start dictating"
                 : "My own keys (set them under Dictation engine)"
             }
           >
@@ -420,9 +420,9 @@ export default function WhisperAshAccountPanel() {
                 size="sm"
                 variant={account ? "default" : "outline"}
                 disabled={busy}
-                onClick={() => run(() => bridge.setEngine("account"), "Using your WhisperAsh account.")}
+                onClick={() => run(() => bridge.setEngine("account"), "Using your VoiceNote account.")}
               >
-                WhisperAsh account
+                VoiceNote account
               </Button>
               <Button
                 size="sm"
@@ -440,7 +440,7 @@ export default function WhisperAshAccountPanel() {
             <div className="w-full py-1">
               {plan ? (
                 plan.status === "blocked" ? (
-                  <div className="text-xs">Your account is paused. Contact the WhisperAsh admin.</div>
+                  <div className="text-xs">Your account is paused. Contact the VoiceNote admin.</div>
                 ) : plan.ownKeys?.groq ? (
                   <div className="text-xs">No word limit: your account uses a key the admin set for you.</div>
                 ) : (
@@ -454,7 +454,7 @@ export default function WhisperAshAccountPanel() {
                     </div>
                     <div className="text-xs text-muted-foreground">
                       Resets {new Date(plan.resetsAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.
-                      Need more? Ask the WhisperAsh admin for a bigger package.
+                      Need more? Ask the VoiceNote admin for a bigger package.
                     </div>
                   </div>
                 )

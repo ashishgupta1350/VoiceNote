@@ -37,7 +37,7 @@ private fun Request.Builder.auth(t: ApiTarget, purpose: String, direct: Pair<Str
 }
 
 private fun execute(client: OkHttpClient, req: Request, t: ApiTarget, name: String): JSONObject {
-    val provider = if (t.viaAccount) "WhisperAsh" else name
+    val provider = if (t.viaAccount) "VoiceNote" else name
     val res = try {
         client.newCall(req).execute()
     } catch (e: java.io.InterruptedIOException) {
@@ -83,7 +83,7 @@ class GeminiMeetingClient(http: OkHttpClient) {
             .post(body.toString().toRequestBody(GroqClient.JSON)).build()
         val client = if (retranscribe) betterHttp else if (audio != null) audioHttp else if (notes) notesHttp else textHttp
         val json = execute(client, req, t, "Gemini")
-        val provider = if (t.viaAccount) "WhisperAsh" else "Gemini"
+        val provider = if (t.viaAccount) "VoiceNote" else "Gemini"
         val cand = json.optJSONArray("candidates")?.optJSONObject(0)
             ?: throw ApiException(502, provider, "Gemini gave no answer" + (json.optJSONObject("promptFeedback")?.optString("blockReason")?.let { " ($it)" } ?: ""))
         val finish = cand.optString("finishReason", "STOP")
@@ -212,7 +212,7 @@ class GroqMeetingClient(http: OkHttpClient) {
             .post(body.toString().toRequestBody(GroqClient.JSON)).build()
         val json = execute(textHttp, req, t, "Groq")
         val choice = json.getJSONArray("choices").getJSONObject(0)
-        if (choice.optString("finish_reason") == "length") throw ApiException(502, if (t.viaAccount) "WhisperAsh" else "Groq", "Groq answer was cut off")
+        if (choice.optString("finish_reason") == "length") throw ApiException(502, if (t.viaAccount) "VoiceNote" else "Groq", "Groq answer was cut off")
         return choice.getJSONObject("message").optString("content", "")
     }
 

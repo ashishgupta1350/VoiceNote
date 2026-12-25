@@ -735,7 +735,7 @@ export default function WhisperAshMeetings({ openMeeting, kind = "meetings", onO
     }
   }, [rec.phase, refreshList, kind]);
 
-  if (!bridge) return <div className="p-6 text-sm">WhisperAsh bridge not available.</div>;
+  if (!bridge) return <div className="p-6 text-sm">VoiceNote bridge not available.</div>;
 
   const active = rec.phase === "recording" || rec.phase === "paused";
   const otherRecorder = rec.phase !== "idle" && rec.kind !== kind;

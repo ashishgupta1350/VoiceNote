@@ -102,7 +102,7 @@ private fun ChatList(app: WhisperAshApp, dataVersion: Int, onOpen: (String) -> U
     val chats = remember(dataVersion, ver) { app.db.chats() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter)) {
         Spacer(Modifier.height(12.dp))
-        LargeTitle("Ask WhisperAsh")
+        LargeTitle("Ask VoiceNote")
         Meta("Questions about your notes, diaries and meetings, with the items each answer used.", Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(14.dp))
         Btn("New chat", { onOpen(app.db.newChat(ChatContext()).id); AskState.version.value++ }, Modifier.fillMaxWidth(), BtnKind.Primary, Ic.plus)
@@ -290,7 +290,7 @@ private fun MessageView(m: ChatMessage, streamText: String?, openUrl: (String) -
     }
     val text = if (m.pending) streamText ?: m.text else m.text
     Column(Modifier.fillMaxWidth()) {
-        AiLabel("WhisperAsh")
+        AiLabel("VoiceNote")
         Spacer(Modifier.height(4.dp))
         if (text.isNotBlank()) NoteBodyView(text, fontSize = 16.sp)
         else if (m.pending) Row(verticalAlignment = Alignment.CenterVertically) {

@@ -758,7 +758,7 @@ async function transcribePart(ctx, audio, { n, total, previous }) {
     }
   }
   if (!errors.length) {
-    throw new Error("No speech engine available: sign in to WhisperAsh or save your own key.");
+    throw new Error("No speech engine available: sign in to VoiceNote or save your own key.");
   }
   throw new Error(errors.join(" · "));
 }
@@ -769,7 +769,7 @@ async function transcribePart(ctx, audio, { n, total, previous }) {
  */
 async function transcribePartBetter(ctx, audio, { n, total, previous }) {
   const gemini = resolveTarget("gemini", ctx);
-  if (!gemini) throw new Error("Re-transcribe needs a Gemini key or a signed-in WhisperAsh account.");
+  if (!gemini) throw new Error("Re-transcribe needs a Gemini key or a signed-in VoiceNote account.");
   let lines = await geminiAudio(ctx, gemini, audio, { n, total, previous, better: true });
   if (lines.some((l) => DEVANAGARI_RE.test(l))) lines = await romanize(ctx, lines);
   return { engine: "gemini", lines };
@@ -985,7 +985,7 @@ async function writeNotes(ctx, transcript) {
       ctx.log?.("warn", "Meeting notes failed on Groq", { error: err.message });
     }
   }
-  if (!gemini && !groq) throw new Error("Sign in to WhisperAsh or save a Gemini or Groq key to write key points.");
+  if (!gemini && !groq) throw new Error("Sign in to VoiceNote or save a Gemini or Groq key to write key points.");
   throw new Error(errors.join(" · "));
 }
 
@@ -999,7 +999,7 @@ async function retranscribeDictation(ctx, audio) {
   const own = resolveTarget("gemini", { keys: ctx.keys });
   const target = own || resolveTarget("gemini", ctx);
   if (!target) {
-    throw new Error("Re-transcribe needs a Gemini key (Settings > My own keys) or a signed-in WhisperAsh account.");
+    throw new Error("Re-transcribe needs a Gemini key (Settings > My own keys) or a signed-in VoiceNote account.");
   }
   if (target.mode === "account") target.purpose = null;
   if (!audio || !audio.length) throw new Error("The audio for this dictation is no longer saved.");
@@ -1247,7 +1247,7 @@ class WhisperAshMeetings {
   start({ kind } = {}) {
     const diary = kind === "diaries";
     if (diary && !resolveTarget("gemini", this._ctx())) {
-      throw new Error("Sign in to WhisperAsh or add a Gemini key to transcribe your diary.");
+      throw new Error("Sign in to VoiceNote or add a Gemini key to transcribe your diary.");
     }
     const id = `${Date.now().toString(36)}-${crypto.randomBytes(5).toString("hex")}`;
     const meeting = {
@@ -1282,7 +1282,7 @@ class WhisperAshMeetings {
       throw new Error(m.status === "failed" ? "Retry this entry before adding to it." : "Wait until this entry is finished.");
     }
     if (!resolveTarget("gemini", this._ctx())) {
-      throw new Error("Sign in to WhisperAsh or add a Gemini key to transcribe your diary.");
+      throw new Error("Sign in to VoiceNote or add a Gemini key to transcribe your diary.");
     }
     const fromIndex = (m.parts || []).reduce((a, p) => Math.max(a, p.index + 1), 0);
     if (fromIndex > MAX_PART_INDEX - 10) throw new Error("This entry can't take more recordings. Start a new entry.");
@@ -1306,7 +1306,7 @@ class WhisperAshMeetings {
     if (this.processing.has(id) || m.status !== "done") throw new Error("Wait until this entry is finished.");
     if (!String(m.transcript || "").trim()) throw new Error("This entry has no transcript yet.");
     if (!resolveTarget("gemini", this._ctx())) {
-      throw new Error("Sign in to WhisperAsh or add a Gemini key to write your diary.");
+      throw new Error("Sign in to VoiceNote or add a Gemini key to write your diary.");
     }
     const run = this._regenerateDiary(id)
       .catch((err) => this._log("error", "Regenerate diary entry crashed", { error: err.message }))
@@ -1664,7 +1664,7 @@ class WhisperAshMeetings {
         try {
           let result;
           if (diary) {
-            if (!gemini) throw new Error("The diary needs a Gemini key or its WhisperAsh account.");
+            if (!gemini) throw new Error("The diary needs a Gemini key or its VoiceNote account.");
             const lines = await geminiAudio(ctx, gemini, audio, { n: index + 1, total, better, diary });
             result = { engine: "gemini", lines };
           } else result = better

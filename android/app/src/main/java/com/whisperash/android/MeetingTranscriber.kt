@@ -107,7 +107,7 @@ class MeetingNotesWriter(
                 return notes
             } catch (ex: Exception) {
                 if (ex is MeetingStopped) throw ex
-                if (MeetingChain.isStop(ex)) throw MeetingStopped(ex.message ?: "WhisperAsh stopped the meeting notes")
+                if (MeetingChain.isStop(ex)) throw MeetingStopped(ex.message ?: "VoiceNote stopped the meeting notes")
                 log("notes with ${e.name} failed: ${ex.message}")
                 errors += "${e.name}: ${ex.message}"
             }
@@ -200,7 +200,7 @@ class MeetingChain(
                 if (e.needsRomanize) lines = romanize(lines)
                 return PartResult(part.index, e.name, lines)
             } catch (ex: Exception) {
-                if (isStop(ex)) throw MeetingStopped(ex.message ?: "WhisperAsh stopped the meeting transcript")
+                if (isStop(ex)) throw MeetingStopped(ex.message ?: "VoiceNote stopped the meeting transcript")
                 log("part ${part.index + 1}/${part.total} ${e.name} failed: ${ex.message}")
                 errors += "${MeetingText.engineName(e.name).ifEmpty { e.name }}: ${ex.message}"
             }
@@ -271,7 +271,7 @@ class MeetingChain(
             if (out.isNotEmpty() && out.size * 2 >= chunk.size) return out
             log("romanize with ${e.name}: ${out.size} lines for ${chunk.size}")
         } catch (ex: Exception) {
-            if (isStop(ex)) throw MeetingStopped(ex.message ?: "WhisperAsh stopped the meeting transcript")
+            if (isStop(ex)) throw MeetingStopped(ex.message ?: "VoiceNote stopped the meeting transcript")
             log("romanize with ${e.name} failed: ${ex.message}")
         }
         return romanizeChunk(chunk, engine + 1)
@@ -285,7 +285,7 @@ class MeetingChain(
                 val s = MeetingText.parseSummary(e.complete(if (kind.isDiary) DiaryPrompts.SUMMARY else MeetingPrompts.SUMMARY, transcript))
                 if (s.title != null || s.body.isNotBlank()) return s
             } catch (ex: Exception) {
-                if (isStop(ex)) throw MeetingStopped(ex.message ?: "WhisperAsh stopped the meeting summary")
+                if (isStop(ex)) throw MeetingStopped(ex.message ?: "VoiceNote stopped the meeting summary")
                 log("summary with ${e.name} failed: ${ex.message}")
             }
         }
@@ -297,7 +297,7 @@ class MeetingChain(
         val STOP_CODES = setOf("session_expired", "account_blocked", "meeting_limit")
 
         /** Account refusals stop the chain; own-key errors and gateway trouble (busy, no key, 5xx) do not. */
-        fun isStop(e: Throwable) = e is ApiException && e.provider == "WhisperAsh" && e.code in STOP_CODES
+        fun isStop(e: Throwable) = e is ApiException && e.provider == "VoiceNote" && e.code in STOP_CODES
 
         /** Gemini busy (503 / 429), not an account refusal and not a missing gateway key: worth one retry. */
         fun isBusy(e: Throwable) = e is ApiException && (e.status == 503 || e.status == 429) &&
@@ -444,7 +444,7 @@ class MeetingJob(private val app: WhisperAshApp) {
         val engines = MeetingEngines(app, better, m.kind, m.diaryOwner)
         val audioEngines = engines.audio()
         if (audioEngines.isEmpty()) {
-            fail(id, if (better || m.kind.isDiary) "Sign into the diary's WhisperAsh account or add a Gemini key in Settings, then tap Retry."
+            fail(id, if (better || m.kind.isDiary) "Sign into the diary's VoiceNote account or add a Gemini key in Settings, then tap Retry."
                 else "Sign in on the Account tab, or add a Gemini, Deepgram or Groq key in Settings, then tap Retry.", better)
             return
         }
@@ -476,7 +476,7 @@ class MeetingJob(private val app: WhisperAshApp) {
                     )
                 })
         } catch (e: MeetingStopped) {
-            fail(id, e.message ?: "Stopped by WhisperAsh.", better); return
+            fail(id, e.message ?: "Stopped by VoiceNote.", better); return
         } catch (e: MeetingFailed) {
             fail(id, if (better) "Re-transcribe didn't work (${e.detail}). The old transcript is kept." else e.message ?: "Transcription failed.", better); return
         }
@@ -549,7 +549,7 @@ class MeetingJob(private val app: WhisperAshApp) {
             ))
             null
         } catch (e: MeetingStopped) {
-            e.message ?: "Stopped by WhisperAsh."
+            e.message ?: "Stopped by VoiceNote."
         } catch (e: MeetingFailed) {
             "Key points could not be written: ${e.detail}"
         }

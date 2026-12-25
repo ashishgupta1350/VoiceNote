@@ -49,6 +49,8 @@ class WhisperAshApp : Application() {
         scope.launch {
             try { db.purgeBin() } catch (_: Exception) {}
             try { RecordingStore.prune(db, filesDir) } catch (_: Exception) {}
+            // Notes are text only: recordings older notes kept are removed (the user asked, 2026-12-24).
+            try { db.clearNoteAudio(filesDir) } catch (_: Exception) {}
         }
     }
 

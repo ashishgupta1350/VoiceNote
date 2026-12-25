@@ -1,7 +1,7 @@
 {
   "extends": "electron-builder.json",
   "appId": "com.whisperash.app",
-  "productName": "WhisperAsh",
+  "productName": "VoiceNote",
   "protocols": [],
   "extraMetadata": {
     "windowsTrayIdentity": false
@@ -15,7 +15,7 @@
     ],
     "azureSignOptions": null,
     "forceCodeSigning": false,
-    "artifactName": "WhisperAsh-Setup-${version}.${ext}",
+    "artifactName": "VoiceNote-Setup-${version}.${ext}",
     "extraResources": [],
     "icon": "src/assets/icon.ico"
   },
@@ -23,8 +23,8 @@
     "oneClick": false,
     "perMachine": false,
     "allowToChangeInstallationDirectory": true,
-    "shortcutName": "WhisperAsh",
-    "uninstallDisplayName": "WhisperAsh"
+    "shortcutName": "VoiceNote",
+    "uninstallDisplayName": "VoiceNote"
   },
   "publish": null
 }
